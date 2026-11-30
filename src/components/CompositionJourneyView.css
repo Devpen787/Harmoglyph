@@ -1,5 +1,5 @@
 .hg-composition {
-  --hg-ground: #100e0d;
+  --hg-ground: #100d0d;
   --hg-line: #39302a;
   --hg-ink: #f4ebe0;
   --hg-muted: #b7a89a;
@@ -19,22 +19,22 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: clamp(1.5rem, 5vh, 4rem) clamp(1rem, 4vw, 3rem) 1.5rem;
-  background: radial-gradient(ellipse at 50% 48%, #241a14 0%, #15110f 42%, var(--hg-ground) 78%);
+  padding: clamp(1.2rem, 3vh, 2.1rem) clamp(1rem, 3vw, 2.5rem) 1.15rem;
+  background: radial-gradient(ellipse at 50% 53%, #302019 0%, #201411 32%, #150f10 58%, var(--hg-ground) 82%);
 }
 
 .hg-caption { position: relative; text-align: center; }
 .hg-caption h1 {
   font-family: "Instrument Serif", Georgia, serif;
-  font-size: clamp(3.5rem, 8.5vw, 7.4rem);
+  font-size: clamp(3.2rem, 7.3vw, 6.4rem);
   font-weight: 400;
   letter-spacing: -.045em;
   line-height: .95;
   overflow-wrap: anywhere;
 }
-.hg-caption p { margin-top: .82rem; color: var(--hg-muted); font-size: clamp(.84rem, 1.55vw, 1rem); }
-.hg-artboard { position: relative; width: min(100%, 1090px); height: clamp(220px, 48vh, 530px); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; }
-.hg-artboard--sculpture { height: clamp(285px, 55vh, 570px); }
+.hg-caption p { margin-top: .65rem; color: var(--hg-muted); font-size: clamp(.84rem, 1.55vw, 1rem); }
+.hg-artboard { position: relative; width: min(100%, 1430px); height: clamp(240px, 58vh, 675px); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; }
+.hg-artboard--sculpture { height: clamp(260px, 59vh, 690px); }
 .hg-artwork { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; transform-origin: center; }
 .hg-artwork[role="img"] { pointer-events: none; }
 .hg-artwork--floating { animation: hg-float 15s ease-in-out infinite; }
@@ -107,4 +107,59 @@
 @media (prefers-reduced-motion: reduce) {
   .hg-ambient-light, .hg-motion-control { display: none; }
   .hg-artwork--floating { animation: none; }
+}
+
+.hg-bar, .hg-library {
+  --hg-line: #42342d;
+  --hg-ink: #f4ebe0;
+  --hg-muted: #c3b1a4;
+  --hg-gold: #edc48a;
+  color: var(--hg-ink);
+  color-scheme: dark;
+}
+.hg-bar {
+  min-height: 56px;
+  padding: .32rem clamp(1rem, 3vw, 2.4rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  border-bottom: 1px solid #312722;
+  background: #100d0d;
+}
+.hg-wordmark { font-family: var(--font-display); font-weight: 650; cursor: pointer; }
+.hg-wordmark:hover { color: var(--hg-gold); }
+.hg-library-button { min-height: 40px; }
+.hg-library {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(565px, calc(100vw - 1.5rem));
+  max-height: min(760px, calc(100dvh - 1.5rem));
+  padding: clamp(1rem, 4vw, 1.7rem);
+  overflow: auto;
+  border: 1px solid var(--hg-line);
+  border-radius: 1.1rem;
+  background: #1c1412;
+  box-shadow: 0 24px 120px #070402cf;
+}
+.hg-library::backdrop { background: #0d0908cc; backdrop-filter: blur(9px); }
+.hg-library-header, .hg-library-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.hg-library h2 { font: 400 3rem / 1 'Instrument Serif', Georgia, serif; }
+.hg-library h3 { font-size: 1rem; font-weight: 650; }
+.hg-library-section { margin-top: 1.2rem; border-top: 1px solid var(--hg-line); padding-top: .95rem; }
+.hg-library-hint { color: var(--hg-muted); font-size: .85rem; margin: .7rem 0; }
+.hg-piece-list { display: grid; gap: .28rem; margin-top: .65rem; }
+.hg-piece-row { width: 100%; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: .65rem; padding: .65rem .65rem; text-align: start; border-radius: .45rem; cursor: pointer; font-size: .95rem; }
+.hg-piece-row:hover, .hg-import:hover { background: #34241c; }
+.hg-piece-row span:first-child { overflow-wrap: anywhere; }
+.hg-piece-row span:last-child { display: flex; align-items: center; gap: .25rem; flex: none; color: var(--hg-muted); font-size: .77rem; }
+.hg-example-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .45rem; }
+.hg-import { display: inline-flex; align-items: center; gap: .4rem; border-radius: .4rem; cursor: pointer; min-height: 40px; padding: .45rem .65rem; color: var(--hg-gold); font-size: .8rem; }
+.hg-bar :focus-visible, .hg-library :focus-visible { outline: 2px solid var(--hg-gold); outline-offset: 2px; }
+.hg-artboard--sculpture canvas { touch-action: none; }
+
+@media (max-width: 540px) {
+  .hg-artboard { height: clamp(220px, 39vh, 400px); }
+  .hg-artboard--sculpture { height: clamp(265px, 44vh, 410px); }
 }

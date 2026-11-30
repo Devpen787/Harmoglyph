@@ -161,7 +161,7 @@ export function projectToSpreadsheet(composition: MusicalComposition): { grid: S
   return { grid, rowCount };
 }
 
-function makeTrackNotes(trackId: string, pitches: number[], durations: number[], offset = 0): CompositionNote[] {
+export function makeTrackNotes(trackId: string, pitches: number[], durations: number[], offset = 0): CompositionNote[] {
   let beat = offset;
   return pitches.map((midi, index) => {
     const durationBeats = durations[index];

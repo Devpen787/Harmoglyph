@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Box, Download, Pause, Play, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Box, Download, LibraryBig, Pause, Play, Plus, Trash2 } from 'lucide-react';
 import { chimeraAudio } from '../engine/audioSynth';
 import {
-  COMPOSITION_PRESETS, MAX_COMPOSITION_BEATS, canProjectToSpreadsheet,
-  cloneComposition, midiToHz, noteAsSynthStep, noteName, projectToSpreadsheet,
+  MAX_COMPOSITION_BEATS, cloneComposition, midiToHz, noteAsSynthStep, noteName,
   sortedNotes, totalBeats, validateComposition, type CompositionNote, type MusicalComposition,
 } from '../engine/composition';
 import { beatAtAudioTime, CompositionLookaheadCursor, planCompositionTimeline } from '../engine/compositionTimeline';
@@ -12,13 +11,9 @@ import { ribbonSegments } from '../engine/compositionMotion';
 import { buildFilamentLayer, FILAMENT_PALETTE, type FilamentLayer } from '../engine/filamentMaterial';
 import { LEAP_DIALOGUE_ANCHOR_BEATS } from '../engine/scoreSculpture';
 import { ScoreSculptureView } from './ScoreSculptureView';
+import { PieceLibraryDialog } from './PieceLibraryDialog';
+import { EXHIBIT_PIECES, PIECE_LIBRARY_KEY, makeNewPiece, recoverPieceLibrary, type SavedPiece } from '../engine/pieceLibrary';
 import './CompositionJourneyView.css';
-
-interface Props {
-  composition: MusicalComposition;
-  onChange: (next: MusicalComposition) => void;
-  onOpenInstrument: (composition: MusicalComposition, projection: ReturnType<typeof projectToSpreadsheet>) => void;
-}
 
 interface ActiveTransport {
   originAudioSeconds: number;
@@ -26,7 +21,8 @@ interface ActiveTransport {
   cursor: CompositionLookaheadCursor;
 }
 
-const featuredPiece = COMPOSITION_PRESETS.find((preset) => preset.id === 'leap-dialogue')!;
+const featuredPiece = EXHIBIT_PIECES[0];
+const emptyDraft = makeNewPiece(0);
 const NO_ANCHORS: number[] = [];
 const MIDI_OPTIONS = Array.from({ length: 37 }, (_, i) => 48 + i);
 const DURATION_OPTIONS = [.5, 1, 1.5, 2, 3, 4];
@@ -46,8 +42,8 @@ function frameArtwork(layer: FilamentLayer | null) {
     }
   }
   if (!Number.isFinite(minX)) return '0 0 600 360';
-  const width = Math.max(150, maxX - minX + 80);
-  const height = Math.max(124, maxY - minY + 80);
+  const width = Math.max(150, maxX - minX + 34);
+  const height = Math.max(124, maxY - minY + 34);
   return `${(minX + maxX - width) / 2} ${(minY + maxY - height) / 2} ${width} ${height}`;
 }
 
@@ -60,7 +56,13 @@ function download(data: string, type: string, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 500);
 }
 
-export function CompositionJourneyView({ composition, onChange, onOpenInstrument }: Props) {
+export function CompositionJourneyView() {
+  const [library, setLibrary] = useState(recoverPieceLibrary);
+  const activeDraft = library.pieces.find((entry) => entry.key === library.activeKey);
+  const [composition, setComposition] = useState(() => activeDraft?.score ?? emptyDraft);
+  const [exhibit, setExhibit] = useState(featuredPiece);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [saveError, setSaveError] = useState(false);
   const [editing, setEditing] = useState(false);
   const [selectedId, setSelectedId] = useState(composition.notes[0]?.id ?? '');
   const [activeTrack, setActiveTrack] = useState(composition.tracks[0]?.id ?? 'lead');
@@ -77,7 +79,16 @@ export function CompositionJourneyView({ composition, onChange, onOpenInstrument
   const editorRef = useRef<HTMLElement | null>(null);
   const galleryButtonRef = useRef<HTMLButtonElement | null>(null);
 
-  const piece = editing ? composition : featuredPiece;
+  const piece = editing ? composition : exhibit.score;
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(PIECE_LIBRARY_KEY, JSON.stringify(library));
+      setSaveError(false);
+    } catch {
+      setSaveError(true);
+    }
+  }, [library]);
   const notes = useMemo(() => sortedNotes(piece), [piece]);
   const invalid = useMemo(() => validateComposition(piece), [piece]);
   const span = totalBeats(piece);
@@ -91,8 +102,10 @@ export function CompositionJourneyView({ composition, onChange, onOpenInstrument
   const frame = useMemo(() => showComplete ? completeFrame : completeFrame && computeCurrentFrame(piece, progress), [completeFrame, piece, progress, showComplete]);
   const layer = useMemo(() => showComplete ? completeLayer : frame && completeFrame && buildFilamentLayer(piece, frame, completeFrame, { variant: 'volume' }), [piece, frame, completeFrame, completeLayer, showComplete]);
   const segments = useMemo(() => editing ? frame?.tracks.flatMap(ribbonSegments) ?? [] : [], [editing, frame]);
-  const ambient = !editing && showComplete && !motionPaused;
+  const ambient = !editing && showComplete && !motionPaused && !libraryOpen;
   const viewName = sculpture ? 'Artwork' : 'Sculpture';
+  const [viewLeft, , viewWidth] = viewBox.split(' ').map(Number);
+  const voiceIndex = useMemo(() => new Map(piece.tracks.map((track, index) => [track.id, index])), [piece.tracks]);
 
   const stopTransport = () => {
     setPlaying(false);
@@ -100,24 +113,19 @@ export function CompositionJourneyView({ composition, onChange, onOpenInstrument
     chimeraAudio.stopScheduledNotes();
   };
 
-  const commit = (next: MusicalComposition, fromPreset = false) => {
+  const commit = (next: MusicalComposition) => {
     stopTransport();
     setPlayhead(0);
     setShowComplete(true);
-    onChange(fromPreset ? next : { ...next, id: 'custom' });
+    const score = { ...next, id: 'custom' };
+    setComposition(score);
+    if (!validateComposition(score).length) {
+      setLibrary((current) => ({ ...current, pieces: current.pieces.map((entry) => entry.key === current.activeKey ? { ...entry, score } : entry) }));
+    }
   };
 
   const updateNote = (id: string, change: Partial<CompositionNote>) => {
     commit({ ...composition, notes: composition.notes.map((note) => note.id === id ? { ...note, ...change } : note) });
-  };
-
-  const choosePreset = (id: string) => {
-    const preset = COMPOSITION_PRESETS.find((item) => item.id === id);
-    if (!preset) return;
-    const next = cloneComposition(preset);
-    commit(next, true);
-    setSelectedId(next.notes[0]?.id ?? '');
-    setActiveTrack(next.tracks[0].id);
   };
 
   const audition = (note: CompositionNote) => {
@@ -239,6 +247,28 @@ export function CompositionJourneyView({ composition, onChange, onOpenInstrument
     });
   };
 
+  const openPiece = (entry: SavedPiece, create = false) => {
+    setLibrary((current) => ({ activeKey: entry.key, pieces: create ? [entry, ...current.pieces] : current.pieces }));
+    setComposition(entry.score);
+    setSelectedId(entry.score.notes[0]?.id ?? '');
+    setActiveTrack(entry.score.tracks[0].id);
+    setLibraryOpen(false);
+    switchMode(true);
+  };
+
+  const createPiece = (source?: MusicalComposition) => {
+    const score = source ? cloneComposition(source) : makeNewPiece(library.pieces.length);
+    openPiece({ key: crypto.randomUUID(), score }, true);
+  };
+
+  const browsePiece = (score: MusicalComposition) => {
+    const entry = EXHIBIT_PIECES.find((item) => item.score.id === score.id);
+    if (!entry) return;
+    setLibraryOpen(false);
+    setExhibit(entry);
+    switchMode(false);
+  };
+
   const saveArtwork = () => {
     if (!svgRef.current) return;
     const clone = svgRef.current.cloneNode(true) as SVGSVGElement;
@@ -264,25 +294,36 @@ export function CompositionJourneyView({ composition, onChange, onOpenInstrument
     setActiveTrack(note.trackId);
   };
 
-  return (
+  return <>
+    <header className="hg-bar">
+      <button type="button" className="hg-wordmark" onClick={() => browsePiece(featuredPiece.score)}>Harmoglyph</button>
+      <button type="button" className="hg-button hg-library-button" onClick={() => setLibraryOpen(true)}><LibraryBig size={17} /> Pieces</button>
+    </header>
     <main className={`hg-composition ${editing ? 'hg-composition--editing' : ''}`}>
       <div className="hg-workspace">
         <section className="hg-exhibit" aria-label="Song-generated artwork and performance">
           <div className="hg-caption">
             {editing && <button className="hg-back" type="button" onClick={() => switchMode(false)}><ArrowLeft size={16} /> Gallery</button>}
             <h1>{piece.title || 'Untitled piece'}</h1>
-            {!editing && <p>A melody and a counterline, woven into light.</p>}
+            {!editing && <p>{exhibit.caption}</p>}
           </div>
 
           <div className={`hg-artboard${sculpture ? ' hg-artboard--sculpture' : ''}`}>
             {!sculpture && <svg ref={svgRef} viewBox={viewBox} role={editing ? 'group' : 'img'} aria-label={`Score-generated artwork for ${piece.title}`} className={`hg-artwork${ambient ? ' hg-artwork--floating' : ''}`}>
               <defs>
-                <radialGradient id="hg-light"><stop stopColor="#fff2c8" /><stop offset=".28" stopColor="#f6c878" stopOpacity=".64" /><stop offset="1" stopColor="#f3a351" stopOpacity="0" /></radialGradient>
+                <radialGradient id="hg-light"><stop stopColor="#fff7dd" /><stop offset=".2" stopColor="#ffe4aa" stopOpacity=".78" /><stop offset="1" stopColor="#f3a351" stopOpacity="0" /></radialGradient>
+                <filter id="hg-halo" x="-30%" y="-55%" width="160%" height="210%"><feGaussianBlur stdDeviation="6" /></filter>
+                <filter id="hg-bloom" x="-20%" y="-45%" width="140%" height="190%"><feGaussianBlur stdDeviation="1.8" /></filter>
+                {(layer ? piece.tracks : []).map((track, index) => <linearGradient key={track.id} id={`hg-voice-${index}`} gradientUnits="userSpaceOnUse" x1={viewLeft} x2={viewLeft + viewWidth} y1="0" y2="0">
+                  <stop stopColor={layer?.voiceHue[track.id]} stopOpacity=".55" /><stop offset=".40" stopColor={index === 0 ? '#fff0bf' : layer?.voiceHue[track.id]} /><stop offset=".72" stopColor={layer?.voiceHue[track.id]} /><stop offset="1" stopColor={layer?.voiceHue[track.id]} stopOpacity=".58" />
+                </linearGradient>)}
               </defs>
-              <g aria-hidden="true">
-                {layer?.strands.map((strand) => <path key={strand.key} d={strand.d} fill="none" stroke={layer.voiceHue[strand.trackId]} strokeOpacity={strand.opacity} strokeWidth={strand.width} strokeLinecap="round" strokeDasharray={strand.kind === 'rest' ? '0.4 2.2' : undefined} />)}
-                {layer?.cores.map((core) => <path key={core.key} d={core.d} fill="none" stroke={FILAMENT_PALETTE.bone} strokeOpacity=".32" strokeWidth=".5" />)}
-              </g>
+              {layer && <g aria-hidden="true">
+                <g filter="url(#hg-halo)">{layer.cores.map((core) => <path key={core.key} d={core.d} fill="none" stroke={layer.voiceHue[core.trackId]} strokeOpacity=".32" strokeWidth="11" strokeLinecap="round" />)}</g>
+                <g filter="url(#hg-bloom)">{layer.strands.filter((strand) => strand.kind === 'note' && strand.lane % 10 === 0).map((strand) => <path key={strand.key} d={strand.d} fill="none" stroke={layer.voiceHue[strand.trackId]} strokeOpacity=".24" strokeWidth="2.5" />)}</g>
+                {layer.strands.map((strand) => <path key={strand.key} d={strand.d} fill="none" stroke={`url(#hg-voice-${voiceIndex.get(strand.trackId)})`} strokeOpacity={strand.kind === 'rest' ? strand.opacity * .56 : Math.min(.94, strand.opacity * 1.54)} strokeWidth={strand.width * (strand.kind === 'note' ? 1.12 : .87)} strokeLinecap="round" strokeDasharray={strand.kind === 'rest' ? '0.4 2.2' : undefined} />)}
+                {layer.cores.map((core) => <path key={core.key} d={core.d} fill="none" stroke={FILAMENT_PALETTE.bone} strokeOpacity=".50" strokeWidth=".55" />)}
+              </g>}
               {ambient && completeFrame?.tracks.map((track, index) => {
                 const path = track.samples.filter((_, sampleIndex) => sampleIndex % 4 === 0).map((sample) => `${sample.x},${sample.y}`).join(' L');
                 return path && <circle key={track.trackId} className="hg-ambient-light" data-transient="" aria-hidden="true" r={15 - index * 2} fill="url(#hg-light)">
@@ -311,8 +352,8 @@ export function CompositionJourneyView({ composition, onChange, onOpenInstrument
             <button type="button" className="hg-button" onClick={() => setSculpture(!sculpture)} disabled={!!invalid.length || !notes.length}>
               <Box size={17} /> {viewName}
             </button>
-            {!editing && <button ref={galleryButtonRef} type="button" className="hg-button hg-button--primary" onClick={() => switchMode(true)}>
-              {composition.id === 'first-mark' ? 'Make your own' : 'Continue composing'} <ArrowRight size={17} />
+            {!editing && <button ref={galleryButtonRef} type="button" className="hg-button hg-button--primary" onClick={() => activeDraft ? switchMode(true) : createPiece()}>
+              {activeDraft ? 'Continue composing' : 'Make your own'} <ArrowRight size={17} />
             </button>}
             {editing && !sculpture && showComplete && <button type="button" className="hg-button" disabled={!!invalid.length || !notes.length} onClick={saveArtwork}><Download size={17} /> Export SVG</button>}
           </div>
@@ -363,17 +404,11 @@ export function CompositionJourneyView({ composition, onChange, onOpenInstrument
             <p>{noteName(selected.midi)} sounds at {midiToHz(selected.midi).toFixed(1)} Hz. Its pitch relative to the phrase steers the strand. Duration and energy set the bundle’s thickness.</p>
             {!!noteMotion?.couplings.length && <p>When the voices overlap, their interval determines how strongly the counterline bends toward the melody.</p>}
           </details>}
-          <details className="hg-details">
-            <summary>Examples and formula instrument</summary>
-            <label>Load an example<select id="composition-preset" value={COMPOSITION_PRESETS.some((preset) => preset.id === piece.id) ? piece.id : 'custom'} onChange={(event) => choosePreset(event.target.value)}>
-              {COMPOSITION_PRESETS.map((preset) => <option key={preset.id} value={preset.id}>{preset.title}</option>)}
-              {piece.id === 'custom' && <option value="custom">Your piece</option>}
-            </select></label>
-            {canProjectToSpreadsheet(piece) ? <button type="button" className="hg-button" onClick={() => onOpenInstrument(piece, projectToSpreadsheet(piece))}>Open in formula instrument</button> : <p>The formula instrument accepts single-voice scores it can represent.</p>}
-          </details>
+          {saveError && <p className="hg-status" role="status">Browser storage is unavailable. Download your score to keep it.</p>}
           {!!notes.length && !!invalid.length && <p className="hg-status" role="alert">{invalid[0]}</p>}
         </section>}
       </div>
     </main>
-  );
+    {libraryOpen && <PieceLibraryDialog pieces={library.pieces} activeKey={library.activeKey} onClose={() => setLibraryOpen(false)} onBrowse={browsePiece} onOpen={openPiece} onCreate={createPiece} />}
+  </>;
 }
