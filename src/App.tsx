@@ -28,7 +28,7 @@ import {
 const COMPOSITION_DRAFT_KEY = 'harmoglyph-composition-v1';
 
 function recoverCompositionDraft(): MusicalComposition {
-  const fallback = () => cloneComposition(COMPOSITION_PRESETS[1]);
+  const fallback = () => cloneComposition(COMPOSITION_PRESETS[0]);
   try {
     const raw = window.localStorage.getItem(COMPOSITION_DRAFT_KEY);
     if (!raw) return fallback();
@@ -278,9 +278,7 @@ export default function App() {
     <div className="h-screen flex flex-col bg-[#07090E] text-[#EDF2F9] overflow-hidden">
       <TopBar
         activeView={activeView}
-        studioDrawerOpen={studioDrawerOpen}
         onSelectView={handleSelectView}
-        onToggleStudioDrawer={() => handleToggleStudioDrawer()}
         isPlaying={isPlaying}
         bpm={bpm}
         onTogglePlay={handleTogglePlay}
