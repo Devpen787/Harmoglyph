@@ -22,7 +22,7 @@ import { computeCurrentFrame, DEFAULT_CURRENT_CONFIG, type CurrentConfig } from 
 export type SculptureDepth = 'relief' | 'separated';
 export type Vec3 = [number, number, number];
 export interface SculptureVoice { trackId: string; trackIndex: number; points: Vec3[]; radii: number[]; beats: number[]; noteIds: Array<string | null>; kinds: Array<'note' | 'rest'> }
-export interface SculptureBridge { beat: number; from: Vec3; to: Vec3; strength: number }
+export interface SculptureBridge { trackId: string; beat: number; from: Vec3; to: Vec3; strength: number }
 export interface SculptureAnchorNote { noteId: string; trackId: string; midi: number; name: string; position: Vec3 }
 export interface SculptureAnchor { beat: number; notes: SculptureAnchorNote[] }
 export interface SculptureModel { depth: SculptureDepth; voices: SculptureVoice[]; bridges: SculptureBridge[]; anchors: SculptureAnchor[]; bounds: { min: Vec3; max: Vec3 } }
@@ -71,7 +71,7 @@ export function buildScoreSculpture(composition: MusicalComposition, depth: Scul
       const pull = frame.pull[t.trackId] ?? [];
       pull.forEach((lambda, i) => {
         const to = leadAt.get(v.beats[i]);
-        if (lambda > 1e-3 && i % BRIDGE_EVERY === 0 && to) bridges.push({ beat: v.beats[i], from: v.points[i], to, strength: Math.min(1, lambda / config.couplingMax) });
+        if (lambda > 1e-3 && i % BRIDGE_EVERY === 0 && to) bridges.push({ trackId: t.trackId, beat: v.beats[i], from: v.points[i], to, strength: Math.min(1, lambda / config.couplingMax) });
       });
     });
   }
