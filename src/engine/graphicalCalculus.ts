@@ -12,7 +12,7 @@
  *   θ          = 2π · pitchClass / 12 − π/2 + 0.12 · voiceIndex
  *   ρ          = 0.2 + 0.7 · (midi − 36) / 60          register → radius, always ≤ 0.9
  *   σ          = 0.22 + 0.03 · voiceIndex
- *   height     = tanh(F / FIELD_SCALE)                 fixed saturation, in [0, 1)
+ *   height     = tanh(F / fieldScale(score))            fixed saturation, in [0, 1)
  *
  * Properties by construction: F is zero in silence, never decreases with b
  * (accumulated artwork), is constant after the last note ends, and never reads a
@@ -29,10 +29,18 @@
  * square [-1,1]², portrait y ∈ ±4/3, landscape x ∈ ±4/3, circle = the square clipped to |p| ≤ 1.
  * This engine does not enforce the 24-beat editor limit; the caller does.
  */
-import type { CompositionNote, MusicalComposition } from './composition.ts';
+import { totalBeats, type CompositionNote, type MusicalComposition } from './composition.ts';
 
 export const CALCULUS_GRID = 48;
 export const FIELD_SCALE = 4;
+/**
+ * Saturation scale for a score: FIELD_SCALE × max(1, span/24)^0.75. It depends on the declared span only, so it is
+ * fixed for the whole playback, unchanged by seeking, and unchanged by editing a future note that keeps the span.
+ * Long imported songs therefore keep contrast instead of saturating to white.
+ */
+export function fieldScale(score: MusicalComposition): number {
+  return FIELD_SCALE * Math.pow(Math.max(1, totalBeats(score) / 24), 0.75);
+}
 export const CONTOUR_LEVELS = [0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84];
 
 export type CalculusFrameId = 'square' | 'portrait' | 'landscape' | 'circle';
@@ -78,22 +86,31 @@ export function noteCentre(score: MusicalComposition, note: CompositionNote): [n
   return [rho * Math.cos(theta), rho * Math.sin(theta)];
 }
 
-/** Notes that have sounded for a positive time at `beat`, with their weights. */
+/**
+ * Notes that have sounded for a positive time at `beat`. Notes with the same centre and σ (same pitch, same voice)
+ * are summed into one term first, so cost scales with distinct (pitch, voice) pairs, not with note count.
+ */
 function activeTerms(score: MusicalComposition, beat: number) {
-  const terms: Array<{ id: string; cx: number; cy: number; inv2s2: number; invS2: number; weight: number }> = [];
+  const byCentre = new Map<string, { cx: number; cy: number; inv2s2: number; invS2: number; weight: number }>();
+  const ids: string[] = [];
   for (const note of score.notes) {
     const elapsed = Math.min(beat - note.startBeat, note.durationBeats);
     if (!(elapsed > 0)) continue;
+    ids.push(note.id);
+    const track = trackIndexOf(score, note);
+    const key = note.midi + ':' + track;
+    const term = byCentre.get(key);
+    if (term) { term.weight += note.velocity * elapsed; continue; }
     const [cx, cy] = noteCentre(score, note);
-    const sigma = sigmaOf(trackIndexOf(score, note));
-    terms.push({ id: note.id, cx, cy, inv2s2: 1 / (2 * sigma * sigma), invS2: 1 / (sigma * sigma), weight: note.velocity * elapsed });
+    const sigma = sigmaOf(track);
+    byCentre.set(key, { cx, cy, inv2s2: 1 / (2 * sigma * sigma), invS2: 1 / (sigma * sigma), weight: note.velocity * elapsed });
   }
-  return terms;
+  return { terms: [...byCentre.values()], ids };
 }
 
 export function sampleField(score: MusicalComposition, beat: number, x: number, y: number): number {
   let sum = 0;
-  for (const t of activeTerms(score, beat)) {
+  for (const t of activeTerms(score, beat).terms) {
     const dx = x - t.cx, dy = y - t.cy;
     sum += t.weight * Math.exp(-(dx * dx + dy * dy) * t.inv2s2);
   }
@@ -103,7 +120,7 @@ export function sampleField(score: MusicalComposition, beat: number, x: number, 
 /** Analytic ∇F. */
 export function fieldGradient(score: MusicalComposition, beat: number, x: number, y: number): [number, number] {
   let gx = 0, gy = 0;
-  for (const t of activeTerms(score, beat)) {
+  for (const t of activeTerms(score, beat).terms) {
     const dx = x - t.cx, dy = y - t.cy;
     const g = t.weight * Math.exp(-(dx * dx + dy * dy) * t.inv2s2) * -t.invS2;
     gx += g * dx;
@@ -137,7 +154,8 @@ export function calculusFieldAt(score: MusicalComposition, beat: number, frame: 
   const ny = Math.round((CALCULUS_GRID * (w.y[1] - w.y[0])) / (w.x[1] - w.x[0]));
   const stepX = (w.x[1] - w.x[0]) / (nx - 1);
   const stepY = (w.y[1] - w.y[0]) / (ny - 1);
-  const terms = activeTerms(score, beat);
+  const { terms, ids } = activeTerms(score, beat);
+  const scale = fieldScale(score);
   const values = new Float64Array(nx * ny);
   const height = new Float64Array(nx * ny);
   for (let j = 0; j < ny; j++) {
@@ -150,10 +168,10 @@ export function calculusFieldAt(score: MusicalComposition, beat: number, frame: 
         sum += t.weight * Math.exp(-(dx * dx + dy * dy) * t.inv2s2);
       }
       values[j * nx + i] = sum;
-      height[j * nx + i] = Math.tanh(sum / FIELD_SCALE);
+      height[j * nx + i] = Math.tanh(sum / scale);
     }
   }
-  return { score, beat, frame, nx, ny, x0: w.x[0], y0: w.y[0], stepX, stepY, values, height, noteIds: terms.map((t) => t.id) };
+  return { score, beat, frame, nx, ny, x0: w.x[0], y0: w.y[0], stepX, stepY, values, height, noteIds: ids };
 }
 
 export interface CalculusSurface { size: number; values: Float64Array; height: Float64Array; beat: number }
@@ -281,4 +299,18 @@ export function calculusSvg(score: MusicalComposition, beat: number, opts: { fra
   if (frame === 'circle') parts.push('<circle r="1" fill="none" stroke="#fff3d6" stroke-opacity=".35" stroke-width=".006"/>');
   parts.push('</svg>');
   return parts.join('');
+}
+
+/** The sounded note whose own term contributes most at (x, y): used to map a click on the 2D map or 3D surface to a score note. */
+export function dominantNoteAt(score: MusicalComposition, beat: number, x: number, y: number): string | null {
+  let best: string | null = null, bestValue = 1e-6;
+  for (const note of score.notes) {
+    const elapsed = Math.min(beat - note.startBeat, note.durationBeats);
+    if (!(elapsed > 0)) continue;
+    const [cx, cy] = noteCentre(score, note);
+    const sigma = sigmaOf(trackIndexOf(score, note));
+    const v = note.velocity * elapsed * Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (2 * sigma * sigma));
+    if (v > bestValue) { bestValue = v; best = note.id; }
+  }
+  return best;
 }

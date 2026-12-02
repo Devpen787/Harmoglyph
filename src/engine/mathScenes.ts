@@ -8,7 +8,7 @@
  * Points live in [-1, 1]^3 (x, y shown in 2D; z only for the 3D view).
  * The caller, not these functions, enforces the 24-beat editor limit.
  */
-import type { CompositionNote, MusicalComposition } from './composition.ts';
+import { totalBeats, type CompositionNote, type MusicalComposition } from './composition.ts';
 
 export interface SceneStroke {
   kind: string;
@@ -39,6 +39,10 @@ export const equalTemperedRatio = (semitones: number) => Math.pow(2, (((semitone
 
 export const CURVE_SAMPLES_PER_CYCLE = 64;
 export const CURVE_CYCLES_PER_BEAT = 1;
+/** A note draws at most this many cycles, so a long held note stays a bounded curve. */
+export const CURVE_MAX_CYCLES = 4;
+/** Dense scores use fewer samples per cycle. Fixed per score, so prefixes stay prefixes. */
+export const curveSamplesPerCycle = (score: MusicalComposition) => (score.notes.length > 280 ? 20 : CURVE_SAMPLES_PER_CYCLE);
 
 /**
  * Harmonic curve (Lissajous) of a note: x = A sin(2πu + φ), y = A sin(2π r u), where r is the
@@ -64,11 +68,13 @@ export function curvesScene(score: MusicalComposition, beat: number): MathScene 
     const elapsed = Math.min(beat - note.startBeat, note.durationBeats);
     if (!(elapsed > 0)) continue;
     ids.push(note.id);
-    const total = Math.floor(elapsed * CURVE_CYCLES_PER_BEAT * CURVE_SAMPLES_PER_CYCLE);
+    const spc = curveSamplesPerCycle(score);
+    const cycles = Math.min(note.durationBeats * CURVE_CYCLES_PER_BEAT, CURVE_MAX_CYCLES) * (elapsed / note.durationBeats);
+    const total = Math.floor(cycles * spc + 1e-9);
     const z = register(note.midi) * 1.2 - 0.6;
     const points: Array<[number, number, number]> = [];
     for (let i = 0; i <= total; i++) {
-      const [x, y] = harmonicCurvePoint(score, note, i / CURVE_SAMPLES_PER_CYCLE);
+      const [x, y] = harmonicCurvePoint(score, note, i / spc);
       points.push([x, y, z]);
     }
     if (points.length >= 2) strokes.push({ kind: 'harmonic-curve', points, color: voiceColor(score, note), width: 1 + note.velocity * 1.4, alpha: 0.3 + 0.55 * note.velocity, noteIds: [note.id] });
@@ -120,16 +126,25 @@ export function aizawaDerivative(p: Vec3): Vec3 {
   return [(z - b) * x - d * y, d * x + (z - b) * y, c + a * z - (z * z * z) / 3 - (x * x + y * y) * (1 + e * z) + f * z * x * x * x];
 }
 
-export function dynamicsScene(score: MusicalComposition, beat: number): MathScene {
-  check(beat);
-  const targets = forceTargets(score);
+interface Trajectory { end: number; points: Array<{ p: Vec3; b: number }> }
+const trajectoryCache = new WeakMap<MusicalComposition, Trajectory>();
+const MAX_TRAIL_POINTS = 9000;
+
+/** Integrate from beat 0 to `end`. Each step only reads notes whose onset has passed, so any prefix is causal. */
+function integrateDynamics(score: MusicalComposition, end: number): Trajectory {
+  const targets = forceTargets(score).sort((a, b) => a.note.startBeat - b.note.startBeat);
   const stepBeats = DYNAMICS_STEP / DYNAMICS_TAU_PER_BEAT;
-  const total = Math.floor(beat / stepBeats + 1e-9);
+  const total = Math.floor(end / stepBeats + 1e-9);
+  // Trail stride is fixed by the score span (not by `end`), so a shorter integration is an exact prefix of a longer one.
+  const spanSteps = Math.floor(Math.max(totalBeats(score), 1) / stepBeats);
+  const stride = 3 * Math.max(1, Math.ceil(spanSteps / 3 / MAX_TRAIL_POINTS));
   let p: Vec3 = [0.1, 0, 0];
+  let next = 0;
+  let active: typeof targets = [];
   const force = (q: Vec3, b: number): Vec3 => {
     const f: Vec3 = [0, 0, 0];
-    for (const { note, t } of targets) {
-      if (!(b > note.startBeat)) continue; // causal: only notes that have started
+    for (const { note, t } of active) {
+      if (!(b > note.startBeat)) continue;
       const env = smooth((b - note.startBeat) / 0.25) * smooth((note.startBeat + note.durationBeats - b) / 0.25);
       if (env <= 0) continue;
       const w = FORCE_K * note.velocity * env;
@@ -139,9 +154,12 @@ export function dynamicsScene(score: MusicalComposition, beat: number): MathScen
   };
   const deriv = (q: Vec3, b: number): Vec3 => { const a = aizawaDerivative(q), f = force(q, b); return [a[0] + f[0], a[1] + f[1], a[2] + f[2]]; };
   const h = DYNAMICS_STEP;
-  const trail: Array<{ p: Vec3; b: number }> = [{ p, b: 0 }];
+  const points: Array<{ p: Vec3; b: number }> = [{ p, b: 0 }];
   for (let i = 0; i < total; i++) {
     const b0 = i * stepBeats, bm = b0 + stepBeats / 2, b1 = b0 + stepBeats;
+    // Active window: notes started before the end of this step and not yet ended at its start.
+    while (next < targets.length && targets[next].note.startBeat < b1) active.push(targets[next++]);
+    if (active.length > 8) active = active.filter(({ note }) => note.startBeat + note.durationBeats > b0);
     const k1 = deriv(p, b0);
     const k2 = deriv([p[0] + (h / 2) * k1[0], p[1] + (h / 2) * k1[1], p[2] + (h / 2) * k1[2]], bm);
     const k3 = deriv([p[0] + (h / 2) * k2[0], p[1] + (h / 2) * k2[1], p[2] + (h / 2) * k2[2]], bm);
@@ -151,19 +169,32 @@ export function dynamicsScene(score: MusicalComposition, beat: number): MathScen
     if (!Number.isFinite(norm)) n = [0.1, 0, 0];
     else if (norm > DYNAMICS_BOUND) n = n.map((v) => (v * DYNAMICS_BOUND) / norm) as Vec3;
     p = n;
-    if ((i + 1) % 3 === 0) trail.push({ p, b: b1 });
+    if ((i + 1) % stride === 0) points.push({ p, b: b1 });
   }
+  return { end, points };
+}
+
+export function dynamicsScene(score: MusicalComposition, beat: number): MathScene {
+  check(beat);
+  const want = Math.max(beat, totalBeats(score));
+  let traj = trajectoryCache.get(score);
+  if (!traj || traj.end < want) { traj = integrateDynamics(score, want); trajectoryCache.set(score, traj); }
+  // Prefix: every stored state at or before `beat`. Storage stride is fixed by the score span, so this is end-independent.
+  const trail: Array<{ p: Vec3; b: number }> = [];
+  for (const t of traj.points) { if (t.b <= beat + 1e-9) trail.push(t); else break; }
   const project = (q: Vec3): Vec3 => [q[0] * OUT_SCALE, q[2] * OUT_SCALE - 0.3, q[1] * OUT_SCALE]; // x, height, depth
   const CHUNK = 24;
   const strokes: SceneStroke[] = [];
   const sorted = started(score, beat);
+  let ownerIndex = -1;
   for (let s = 0; s < trail.length - 1; s += CHUNK) {
     const part = trail.slice(s, s + CHUNK + 1);
     const mid = part[Math.floor(part.length / 2)].b;
-    const owner = [...sorted].reverse().find((n) => n.startBeat <= mid);
+    while (ownerIndex + 1 < sorted.length && sorted[ownerIndex + 1].startBeat <= mid) ownerIndex++;
+    const owner = ownerIndex >= 0 ? sorted[ownerIndex] : undefined;
     strokes.push({ kind: 'aizawa', points: part.map((t) => project(t.p)), color: owner ? voiceColor(score, owner) : '#ffc77d', width: 1.6, alpha: 0.35 + 0.6 * (s / Math.max(1, trail.length)), noteIds: owner ? [owner.id] : [] });
   }
-  const head = project(p);
+  const head = project(trail[trail.length - 1]?.p ?? [0.1, 0, 0]);
   return { language: 'dynamics', beat, strokes: strokes.filter((st) => st.points.length >= 2), dots: [{ x: head[0], y: head[1], z: head[2], r: 5, color: '#fff3d6', noteId: null }], noteIds: sorted.map((n) => n.id) };
 }
 
@@ -175,7 +206,7 @@ export interface MotifLink { fromId: string; toId: string; track: string; interv
 /**
  * Recurrence on one voice: a cell is two consecutive notes. Two cells recur when they have the same pitch interval.
  * `exact` = same pitches; otherwise a transposition. A cell exists at `beat` once its second note has started.
- * Each cell links back to its most recent earlier match that does not share a note with it.
+ * Each cell links back to its most recent earlier match that does not share a note with it, searching at most 64 cells back.
  */
 export function motifLinks(score: MusicalComposition, beat: number): MotifLink[] {
   const links: MotifLink[] = [];
@@ -183,7 +214,7 @@ export function motifLinks(score: MusicalComposition, beat: number): MotifLink[]
     const notes = started(score, beat).filter((n) => n.trackId === track.id);
     for (let j = 1; j < notes.length; j++) {
       const interval = notes[j].midi - notes[j - 1].midi;
-      for (let i = j - 2; i >= 1; i--) {
+      for (let i = j - 2; i >= Math.max(1, j - 64); i--) {
         if (notes[i].midi - notes[i - 1].midi === interval) {
           links.push({ fromId: notes[i - 1].id, toId: notes[j - 1].id, track: track.id, interval, exact: notes[i - 1].midi === notes[j - 1].midi });
           break;
