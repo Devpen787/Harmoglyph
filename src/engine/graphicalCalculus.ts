@@ -34,12 +34,12 @@ import { totalBeats, type CompositionNote, type MusicalComposition } from './com
 export const CALCULUS_GRID = 48;
 export const FIELD_SCALE = 4;
 /**
- * Saturation scale for a score: FIELD_SCALE × max(1, span/24)^0.75. It depends on the declared span only, so it is
+ * Saturation scale for a score: FIELD_SCALE × max(1, span/24)^0.5. It depends on the declared span only, so it is
  * fixed for the whole playback, unchanged by seeking, and unchanged by editing a future note that keeps the span.
  * Long imported songs therefore keep contrast instead of saturating to white.
  */
 export function fieldScale(score: MusicalComposition): number {
-  return FIELD_SCALE * Math.pow(Math.max(1, totalBeats(score) / 24), 0.75);
+  return FIELD_SCALE * Math.sqrt(Math.max(1, totalBeats(score) / 24));
 }
 export const CONTOUR_LEVELS = [0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84];
 
@@ -301,16 +301,19 @@ export function calculusSvg(score: MusicalComposition, beat: number, opts: { fra
   return parts.join('');
 }
 
-/** The sounded note whose own term contributes most at (x, y): used to map a click on the 2D map or 3D surface to a score note. */
+/**
+ * The sounded note whose own term contributes most at (x, y): used to map a click on the 2D map or 3D surface to a score note.
+ * Ties (the same pitch and voice repeated) go to the most recent onset, so a click on a long song lands near the playhead.
+ */
 export function dominantNoteAt(score: MusicalComposition, beat: number, x: number, y: number): string | null {
-  let best: string | null = null, bestValue = 1e-6;
+  let best: string | null = null, bestValue = 1e-6, bestStart = -Infinity;
   for (const note of score.notes) {
     const elapsed = Math.min(beat - note.startBeat, note.durationBeats);
     if (!(elapsed > 0)) continue;
     const [cx, cy] = noteCentre(score, note);
     const sigma = sigmaOf(trackIndexOf(score, note));
     const v = note.velocity * elapsed * Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (2 * sigma * sigma));
-    if (v > bestValue) { bestValue = v; best = note.id; }
+    if (v > bestValue * (1 + 1e-9) || (v >= bestValue * (1 - 1e-9) && note.startBeat > bestStart)) { bestValue = v; best = note.id; bestStart = note.startBeat; }
   }
   return best;
 }

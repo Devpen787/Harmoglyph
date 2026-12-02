@@ -67,7 +67,7 @@ export function WheelArtwork({ piece, beat, mode, fieldStyle, settings = DEFAULT
     const w = field.stepX * S, h = field.stepY * S;
     for (let j = 0; j < field.ny; j++) for (let i = 0; i < field.nx; i++) {
       const v = field.height[j * field.nx + i];
-      if (v <= 0.004) continue;
+      if (v <= 0.002) continue;
       out.push({ x: X(field.x0 + i * field.stepX) - w / 2, y: Y(field.y0 + j * field.stepY) - h / 2, w: w + 0.6, h: h + 0.6, c: wheelHeightColor(settings, v) });
     }
     return out;
@@ -117,7 +117,11 @@ export function WheelArtwork({ piece, beat, mode, fieldStyle, settings = DEFAULT
     <title>{label}: {piece.title}</title>
     {onSelectNote && <desc id={`${id}-interaction`}>Click the artwork or use the left and right arrow keys to inspect its source notes.</desc>}
     <StudioArtworkFrame id={id} settings={settings} width={WHEEL_SIZE} height={WHEEL_SIZE}>
-      {field && <g shapeRendering="crispEdges">{cells.map((c, i) => <rect key={i} x={c.x} y={c.y} width={c.w} height={c.h} fill={c.c} />)}</g>}
+      {field && <>
+        {/* Cells are the exact field samples; a local blur of ~0.7 cell interpolates them smoothly for display and print. */}
+        <filter id={`${id}-smooth`} x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation={(field.stepX * S * 0.7).toFixed(2)} /></filter>
+        <g filter={`url(#${id}-smooth)`}>{cells.map((c, i) => <rect key={i} x={c.x} y={c.y} width={c.w} height={c.h} fill={c.c} />)}</g>
+      </>}
       {field && contourPath && <path d={contourPath} fill="none" stroke={palette.highlight} strokeOpacity={fieldStyle === 'contours' ? .85 : .5} strokeWidth={1.2 * material.line} strokeLinecap="round" />}
       {field && flowPaths.map((d, i) => <path key={i} d={d} fill="none" stroke={settings.palette === 'ember' ? '#74e5dc' : palette.voices[1]} strokeOpacity=".6" strokeWidth={1.5 * material.line} strokeLinecap="round" />)}
       {scene && <g fill="none" strokeLinecap="round" strokeLinejoin="round">

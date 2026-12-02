@@ -128,7 +128,10 @@ export function MathSceneSpace({ language, score, beat, label, camera: savedCame
       camera.position.set(...c.position); controls.target.set(...c.target); camera.up.set(...c.up); camera.fov = c.fov; camera.updateProjectionMatrix(); controls.update();
     } else place(28, 24);
     const emitCamera = () => latest.current.onCameraChange?.({ position: camera.position.toArray() as [number, number, number], target: controls.target.toArray() as [number, number, number], up: camera.up.toArray() as [number, number, number], fov: camera.fov });
-    controls.addEventListener('end', emitCamera);
+    // Save once damping has settled (OrbitControls keeps moving after 'end').
+    let settle = 0;
+    const onChange = () => { window.clearTimeout(settle); settle = window.setTimeout(emitCamera, 350); };
+    controls.addEventListener('change', onChange);
     const ray = new THREE.Raycaster();
     ray.params.Line = { threshold: 0.03 };
     let down: { x: number; y: number } | null = null;
@@ -177,7 +180,7 @@ export function MathSceneSpace({ language, score, beat, label, camera: savedCame
     };
     tick();
     return () => {
-      cancelAnimationFrame(raf); resize.disconnect(); controls.removeEventListener('end', emitCamera); controls.dispose(); clear();
+      cancelAnimationFrame(raf); resize.disconnect(); controls.removeEventListener('change', onChange); window.clearTimeout(settle); controls.dispose(); clear();
       renderer.domElement.removeEventListener('pointerdown', onDown); renderer.domElement.removeEventListener('pointerup', onUp); dotGeometry.dispose();
       grid.geometry.dispose(); (grid.material as THREE.Material).dispose();
       renderer.dispose(); renderer.domElement.remove(); apiRef.current = null;

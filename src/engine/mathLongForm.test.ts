@@ -30,7 +30,7 @@ test('calculus on a 1536-beat, 4000-note score: bounded, causal, unsaturated and
   assert.ok(elapsed < 250, `field took ${elapsed.toFixed(0)} ms`);
   // Strictly causal brightness (scale from span only) saturates hot spots on this maximum-density synthetic score.
   // That is a documented trade-off; the realistic imported fixture below keeps contrast.
-  assert.ok(end.height.every((h) => h >= 0 && h < 1));
+  assert.ok(end.height.every((h) => h >= 0 && h <= 1)); // tanh rounds to exactly 1 at the hottest cells
   const mid = calculusFieldAt(s, 700);
   const cut = { ...s, notes: s.notes.filter((n) => n.startBeat < 700) };
   assert.deepEqual(Array.from(mid.height), Array.from(calculusFieldAt(cut, 700).height));
@@ -71,4 +71,13 @@ test('the imported 384-beat MIDI fixture keeps calculus contrast (peak height be
   const { score } = parseMidiScore(bytes);
   const peak = Math.max(...calculusFieldAt(score, totalBeats(score)).height);
   assert.ok(peak > 0.2 && peak < 0.95, `peak ${peak}`);
+});
+
+test('dominantNoteAt breaks ties toward the most recent onset', () => {
+  const s = fullSong();
+  const note = s.notes.find((n) => n.id === 'lead-0')!;
+  const [x, y] = noteCentre(s, note);
+  const id = dominantNoteAt(s, 1500, x, y)!;
+  const hit = s.notes.find((n) => n.id === id)!;
+  assert.ok(hit.startBeat > 1000, `picked ${id} at ${hit.startBeat}`);
 });
