@@ -7,12 +7,14 @@ export const MAX_ORIGINAL_JSON_CHARS = 8_000_000;
 
 const choices = {
   mode: ['filament', 'field', 'curves', 'dynamics', 'structures'],
-  fieldStyle: ['gradient', 'contours', 'flow'],
+  fieldStyle: ['gradient', 'contours', 'flow', 'flow-along'],
   frame: ['square', 'portrait', 'landscape', 'round'],
   palette: ['ember', 'glacier', 'orchid', 'mono'],
   material: ['ink', 'light', 'metal'],
   view: ['artwork', 'sculpture', 'field-relief'],
   layout: ['continuous', 'phrases'],
+  /** Which implementation of a math family: 'studio' (time × pitch, Unified Studio) or 'wheel' (pitch-class wheel, Kiro W3). */
+  variant: ['studio', 'wheel'],
 } as const;
 
 export type StudioOriginalArtwork = { [K in keyof typeof choices]: (typeof choices)[K][number] };
@@ -44,7 +46,7 @@ export type StudioOriginalOptions = Partial<Pick<StudioOriginal,'camera'|'seed'|
 
 export const DEFAULT_STUDIO_ORIGINAL_ARTWORK: StudioOriginalArtwork = Object.freeze({
   mode: 'filament', fieldStyle: 'gradient', frame: 'landscape', palette: 'ember',
-  material: 'light', view: 'artwork', layout: 'continuous',
+  material: 'light', view: 'artwork', layout: 'continuous', variant: 'studio',
 });
 
 const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -96,8 +98,8 @@ function normalizeArtwork(value: unknown, strict: boolean): StudioOriginalArtwor
   const result: Record<string, string> = {};
   for (const key of Object.keys(choices) as Array<keyof typeof choices>) {
     const item = value[key];
-    // Layout was optional in early Studio Originals.
-    if (item === undefined && (!strict || key === 'layout')) {
+    // Layout and variant were optional in early Studio Originals.
+    if (item === undefined && (!strict || key === 'layout' || key === 'variant')) {
       result[key] = DEFAULT_STUDIO_ORIGINAL_ARTWORK[key];
       continue;
     }

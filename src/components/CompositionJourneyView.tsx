@@ -23,6 +23,12 @@ import { resolveScorePassage, type ScorePassage } from '../engine/scorePassage';
 import { PassageInspector } from './PassageInspector';
 import { createStudioOriginal, serializeStudioOriginal, type StudioSourceLink } from '../engine/studioOriginals';
 import { serializeStudioSvg, rasterizeStudioPng, exportStudioGlb, sculptureExportMeshes } from '../engine/studioExports';
+import { WheelArtwork, wheelHeightColor, wheelVoiceColor, type WheelFieldStyle } from './WheelArtwork';
+import { CalculusSurfaceView } from './CalculusArtwork';
+import { MathSceneSpace } from './MathSceneViews';
+import { calculusSurfaceMesh, wheelSceneMeshes } from '../engine/wheelExports';
+import { ARTWORK_PALETTES } from '../engine/StudioArtwork';
+import type { MathScene } from '../engine/mathScenes';
 import './CompositionJourneyView.css';
 
 interface ActiveTransport {
@@ -83,10 +89,28 @@ export function CompositionJourneyView() {
   const [activeTrack, setActiveTrack] = useState(composition.tracks[0]?.id ?? 'lead');
   const [addPitch, setAddPitch] = useState(67);
   const [addDuration, setAddDuration] = useState(1);
+  const [addAt, setAddAt] = useState('');
+  const [jumpBeat, setJumpBeat] = useState('');
+  const [onsetDraft, setOnsetDraft] = useState('');
   const [studio, setStudio] = useState<SavedStudio>(() => studioState(createStudioOriginal(featuredPiece.score)));
   const { artwork } = studio;
   const { mode: artMode, fieldStyle, view } = artwork;
+  const variant = artwork.variant ?? 'studio';
+  /** Kiro W3 implementation of the selected math family (not used for Filament). */
+  const wheel = variant === 'wheel' && artMode !== 'filament';
+  const studioFieldStyle = (fieldStyle === 'flow-along' ? 'flow' : fieldStyle) as FieldStyle;
   const sculpture = view !== 'artwork';
+  const wheelColor = useMemo(() => (h: number) => wheelHeightColor(artwork, h), [artwork]);
+  const wheelRecolor = useMemo(() => {
+    if (artwork.palette === 'ember') return undefined;
+    return (scene: MathScene): MathScene => {
+      const voiceOf = new Map(piece.notes.map((n) => [n.id, Math.max(0, piece.tracks.findIndex((t) => t.id === n.trackId))]));
+      const hl = ARTWORK_PALETTES[artwork.palette].highlight;
+      const pick = (ids: string[]) => ids.length ? wheelVoiceColor(artwork, voiceOf.get(ids[ids.length - 1]) ?? 0) : hl;
+      return { ...scene, strokes: scene.strokes.map((st) => ({ ...st, color: st.kind === 'recurrence' ? hl : pick(st.noteIds) })), dots: scene.dots.map((d) => ({ ...d, color: d.noteId ? pick([d.noteId]) : hl })) };
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [artwork.palette]);
   const [passageTarget, setPassageTarget] = useState<string | number | null>(null);
   const [notePage, setNotePage] = useState(0);
   const [inspectBeat, setInspectBeat] = useState('1');
@@ -137,7 +161,7 @@ export function CompositionJourneyView() {
   const layer = useMemo(() => showComplete ? completeLayer : frame && completeFrame && buildFilamentLayer(piece, frame, completeFrame, { variant: 'volume' }), [piece, frame, completeFrame, completeLayer, showComplete]);
   const segments = useMemo(() => frame?.tracks.flatMap(ribbonSegments) ?? [], [frame]);
   const ambient = !editing && showComplete && !motionPaused && !libraryOpen;
-  const viewName = sculpture ? 'Artwork' : artMode === 'field' || isFull ? 'Field relief' : 'Sculpture';
+  const viewName = sculpture ? 'Artwork' : wheel ? (artMode === 'field' ? '3D surface' : '3D view') : artMode === 'field' || isFull ? 'Field relief' : 'Sculpture';
   const [viewLeft, , viewWidth] = viewBox.split(' ').map(Number);
   const voiceIndex = useMemo(() => new Map(piece.tracks.map((track, index) => [track.id, index])), [piece.tracks]);
 
@@ -153,7 +177,9 @@ export function CompositionJourneyView() {
   };
   const updateArt = (next: Partial<SavedStudio['artwork']>) => updateStudio({
     ...studio, artwork: { ...artwork, ...next },
-    camera: next.mode !== undefined && (next.mode === 'field') !== (artwork.mode === 'field') && !isFull ? null : studio.camera,
+    // Each 3D view has its own camera space: reset when the variant changes or a wheel view changes family.
+    camera: (next.variant !== undefined && next.variant !== variant) || (wheel && next.mode !== undefined && next.mode !== artMode) ? null
+      : next.mode !== undefined && (next.mode === 'field') !== (artwork.mode === 'field') && !isFull ? null : studio.camera,
   });
 
   const commit = (next: MusicalComposition) => {
@@ -187,11 +213,48 @@ export function CompositionJourneyView() {
 
   const addNote = () => {
     const trackNotes = notes.filter((note) => note.trackId === activeTrack);
-    const startBeat = Math.max(0, ...trackNotes.map((note) => note.startBeat + note.durationBeats));
+    const typed = Number(addAt);
+    const startBeat = addAt.trim() !== '' && Number.isFinite(typed) && typed >= 1 ? Math.round((typed - 1) * 4) / 4 : Math.max(0, ...trackNotes.map((note) => note.startBeat + note.durationBeats));
     if (startBeat + addDuration > beatLimit || notes.length >= MAX_FULL_SCORE_NOTES) return;
     const id = `${activeTrack}-${Date.now()}-${composition.notes.length + 1}`;
-    commit({ ...composition, notes: [...composition.notes, { id, trackId: activeTrack, midi: addPitch, startBeat, durationBeats: addDuration, velocity: .78 }] });
+    const lengthBeats = composition.format === 'full-song' ? Math.max(composition.lengthBeats ?? 0, startBeat + addDuration) : undefined;
+    commit({ ...composition, ...(lengthBeats ? { lengthBeats } : {}), notes: [...composition.notes, { id, trackId: activeTrack, midi: addPitch, startBeat, durationBeats: addDuration, velocity: .78 }] });
     setSelectedId(id);
+    const index = [...trackNotes, { startBeat, id }].sort((a, b) => a.startBeat - b.startBeat || a.id.localeCompare(b.id)).findIndex((n) => n.id === id);
+    setNotePage(Math.max(0, Math.floor(index / NOTE_PAGE)));
+  };
+
+  /** Keep every note, ID, voice and tempo; lift the 24-beat cap. Filament is short-score only, so switch to Graphical Calculus. */
+  const extendToFullSong = () => {
+    if (isFull) return;
+    commit({ ...composition, format: 'full-song', lengthBeats: totalBeats(composition) });
+    if (artMode === 'filament') updateArt({ mode: 'field', view: 'artwork' });
+  };
+
+  const tempoPoints = piece.tempoMap?.length ? piece.tempoMap : [{ beat: 0, bpm: piece.bpm }];
+  const setTempoMap = (points: Array<{ beat: number; bpm: number }>) => {
+    const sorted = [...points].sort((a, b) => a.beat - b.beat).filter((p, i, all) => i === 0 || p.beat !== all[i - 1].beat);
+    const [first, ...rest] = sorted;
+    commit({ ...composition, bpm: first.bpm, tempoMap: rest.length ? [{ beat: 0, bpm: first.bpm }, ...rest] : undefined });
+  };
+  const addTempoChange = () => {
+    const beat = Math.max(1, Math.min(span - 1, Math.round(progress >= span ? span / 2 : progress)));
+    if (tempoPoints.some((p) => p.beat === beat)) return;
+    setTempoMap([...tempoPoints, { beat, bpm: tempoPoints.filter((p) => p.beat <= beat).at(-1)?.bpm ?? piece.bpm }]);
+  };
+
+  const goToBeat = () => {
+    const typed = Number(jumpBeat);
+    if (!Number.isFinite(typed) || typed < 1) return;
+    const beat = typed - 1;
+    const voice = notes.filter((note) => note.trackId === activeTrack);
+    const index = voice.findIndex((note) => note.startBeat + note.durationBeats > beat);
+    const target = voice[index >= 0 ? index : voice.length - 1];
+    if (!target) return;
+    setNotePage(Math.max(0, Math.floor((index >= 0 ? index : voice.length - 1) / NOTE_PAGE)));
+    setSelectedId(target.id);
+    stopTransport(); rangeEnd.current = null;
+    setShowComplete(beat >= span); setPlayhead(Math.min(span, beat));
   };
 
   const addTrack = () => {
@@ -348,7 +411,9 @@ export function CompositionJourneyView() {
       if (format === 'original') {
         download(serializeStudioOriginal(original), 'application/json', stem + '-original.json');
       } else if (format === 'glb') {
-        const meshes = view === 'field-relief' || (view === 'artwork' && (isFull || artMode === 'field'))
+        const meshes = wheel
+          ? artMode === 'field' ? [calculusSurfaceMesh(piece, span, wheelColor)] : wheelSceneMeshes(artMode as 'curves' | 'dynamics' | 'structures', piece, span)
+          : view === 'field-relief' || (view === 'artwork' && (isFull || artMode === 'field'))
           ? buildScoreFieldRelief(piece, span, span, artwork)
           : sculptureExportMeshes(buildScoreSculpture(piece, 'separated'));
         const glb = exportStudioGlb(meshes, original);
@@ -369,7 +434,7 @@ export function CompositionJourneyView() {
     noteIds: next.notes.map((entry) => entry.noteId), mapping,
   });
   const rememberSelection = (next: ScorePassage) => {
-    const region = sourceLink(next, view === 'sculpture' ? 'filament.current-xy-thickness.v1' : view === 'field-relief' ? 'field.gaussian-height.v1' : `${artMode}.studio.v1`);
+    const region = sourceLink(next, wheel ? `${artMode}.wheel${view === 'field-relief' ? '-3d' : ''}.v1` : view === 'sculpture' ? 'filament.current-xy-thickness.v1' : view === 'field-relief' ? 'field.gaussian-height.v1' : `${artMode}.studio.v1`);
     updateStudio({ ...studio, sourceLinks: [...studio.sourceLinks.filter((entry) => entry.regionId !== region.regionId), region].slice(-100) });
   };
   const selectVisualNote = (note: CompositionNote) => {
@@ -416,8 +481,9 @@ export function CompositionJourneyView() {
           </div>
 
           <div className={`hg-artboard${sculpture ? ' hg-artboard--sculpture' : ''}`}>
-            {!sculpture && artMode === 'field' && !invalid.length && <ScoreFieldArtwork piece={piece} span={span} beat={progress} complete={showComplete} style={fieldStyle} svgRef={svgRef} settings={artwork} onSelectNote={selectNoteId} />}
-            {!sculpture && artMode !== 'filament' && artMode !== 'field' && !invalid.length && <ScoreOrnamentArtwork piece={piece} span={span} beat={progress} mode={artMode} svgRef={svgRef} settings={artwork} onSelectNote={selectNoteId} />}
+            {!sculpture && wheel && !invalid.length && <WheelArtwork piece={piece} beat={progress} mode={artMode as 'field'} fieldStyle={fieldStyle as WheelFieldStyle} svgRef={svgRef} settings={artwork} onSelectNote={selectNoteId} selectedNoteId={passage ? selectedId : undefined} />}
+            {!sculpture && !wheel && artMode === 'field' && !invalid.length && <ScoreFieldArtwork piece={piece} span={span} beat={progress} complete={showComplete} style={studioFieldStyle} svgRef={svgRef} settings={artwork} onSelectNote={selectNoteId} />}
+            {!sculpture && !wheel && artMode !== 'filament' && artMode !== 'field' && !invalid.length && <ScoreOrnamentArtwork piece={piece} span={span} beat={progress} mode={artMode} svgRef={svgRef} settings={artwork} onSelectNote={selectNoteId} />}
             {!sculpture && artMode === 'filament' && <svg ref={svgRef} viewBox={viewBox} role="group" aria-label={`Score-generated artwork for ${piece.title}`} className={`hg-artwork${ambient ? ' hg-artwork--floating' : ''}`}>
               <defs>
                 <radialGradient id="hg-light"><stop stopColor="#fff7dd" /><stop offset=".2" stopColor="#ffe4aa" stopOpacity=".78" /><stop offset="1" stopColor="#f3a351" stopOpacity="0" /></radialGradient>
@@ -451,7 +517,9 @@ export function CompositionJourneyView() {
               })}
             </svg>}
             {view === 'sculpture' && !invalid.length && <ScoreSculptureView composition={piece} depth="separated" anchorBeats={piece.id === 'leap-dialogue' ? LEAP_DIALOGUE_ANCHOR_BEATS : NO_ANCHORS} selectedNoteId={selectedId} onSelectNote={selectNoteId} cameraPose={studio.camera} onCameraPose={(camera) => updateStudio({ ...studio, camera })} />}
-            {view === 'field-relief' && !invalid.length && <ScoreFieldRelief piece={piece} span={span} beat={progress} settings={artwork} onSelectNote={selectNoteId} svgRef={svgRef} camera={studio.camera ? fieldReliefPoseToCamera(studio.camera) : undefined} onCameraChange={(camera) => updateStudio({ ...studio, camera: fieldReliefCameraToPose(camera) })} />}
+            {view === 'field-relief' && wheel && artMode === 'field' && !invalid.length && <CalculusSurfaceView key={piece.id + artwork.palette} score={piece} beat={progress} color={wheelColor} camera={studio.camera} onCameraChange={(camera) => updateStudio({ ...studio, camera })} onSelectNote={selectNoteId} label={`3D height surface of ${piece.title}, the same field as the 2D map. Drag to rotate; click to find the music.`} />}
+            {view === 'field-relief' && wheel && artMode !== 'field' && !invalid.length && <MathSceneSpace key={piece.id + artMode + artwork.palette} language={artMode as 'curves'} score={piece} beat={progress} recolor={wheelRecolor} camera={studio.camera} onCameraChange={(camera) => updateStudio({ ...studio, camera })} onSelectNote={selectNoteId} label={`3D view of ${artMode} for ${piece.title}. Drag to rotate; click to find the music.`} />}
+            {view === 'field-relief' && !wheel && !invalid.length && <ScoreFieldRelief piece={piece} span={span} beat={progress} settings={artwork} onSelectNote={selectNoteId} svgRef={svgRef} camera={studio.camera ? fieldReliefPoseToCamera(studio.camera) : undefined} onCameraChange={(camera) => updateStudio({ ...studio, camera: fieldReliefCameraToPose(camera) })} />}
             {editing && !notes.length && <p className="hg-artboard-message">Add a note to begin.</p>}
           </div>
 
@@ -460,7 +528,7 @@ export function CompositionJourneyView() {
               {playing ? <Pause size={17} /> : <Play size={17} />} {playing ? 'Pause music' : showComplete || !playhead ? 'Play with sound' : 'Resume music'}
             </button>
             <button type="button" className="hg-button" onClick={() => {
-              const target = sculpture ? 'artwork' : artMode === 'field' || isFull ? 'field-relief' : 'sculpture';
+              const target = sculpture ? 'artwork' : wheel || artMode === 'field' || isFull ? 'field-relief' : 'sculpture';
               updateStudio({ ...studio, artwork: { ...artwork, view: target }, camera: studio.camera });
             }} disabled={!!invalid.length || !notes.length}>
               <Box size={17} /> {viewName}
@@ -474,10 +542,15 @@ export function CompositionJourneyView() {
             {!isFull && <button type="button" className="hg-chip" aria-pressed={artMode === 'filament'} onClick={() => updateArt({ mode: 'filament' })}>Filament</button>}
             <button type="button" className="hg-chip" aria-pressed={artMode === 'field'} onClick={() => updateArt({ mode: 'field' })}>Graphical Calculus</button>
             {(Object.keys(ORNAMENT_LABEL) as OrnamentMode[]).map((mode) => <button key={mode} type="button" className="hg-chip" aria-pressed={artMode === mode} onClick={() => updateArt({ mode })}>{ORNAMENT_LABEL[mode]}</button>)}
+            {artMode !== 'filament' && <label>Variant <select aria-label="Math variant" value={variant} onChange={(event) => updateArt({ variant: event.target.value as 'studio' | 'wheel' })}>
+              <option value="studio">Score map (time × pitch)</option>
+              <option value="wheel">Pitch wheel</option>
+            </select></label>}
             {artMode === 'field' && <label>Field view <select aria-label="Field view" value={fieldStyle} onChange={(event) => updateArt({ fieldStyle: event.target.value as FieldStyle })}>
               <option value="gradient">Gradient</option>
               <option value="contours">Contours</option>
-              <option value="flow">Flow field</option>
+              <option value="flow">Flow uphill</option>
+              {wheel && <option value="flow-along">Flow along contours</option>}
             </select></label>}
           </div>}
           {(artMode !== 'filament' || view === 'field-relief') && <StudioArtworkControls settings={artwork} onChange={(settings) => updateArt(settings)} />}
@@ -488,7 +561,7 @@ export function CompositionJourneyView() {
               <button type="button" className="hg-chip" onClick={inspectAtBeat}>Inspect beat</button>
             </div>
             <PassageInspector passage={passage} onPlay={playPassage}
-              mapping={view === 'field-relief' ? 'Pitch, onset and duration shape the field surface.' : `Score-derived selection in ${artMode === 'field' ? 'Graphical Calculus' : artMode}.`}
+              mapping={wheel ? (artMode === 'field' ? 'Pitch class sets the angle, register the radius; each note grows while it sounds.' : `Score-derived selection in ${artMode} (pitch wheel).`) : view === 'field-relief' ? 'Pitch, onset and duration shape the field surface.' : `Score-derived selection in ${artMode === 'field' ? 'Graphical Calculus' : artMode}.`}
               playing={playing && rangeEnd.current !== null} onStop={stopTransport} />
           </details>
           {!invalid.length && <details className="hg-studio-panel">
@@ -529,6 +602,24 @@ export function CompositionJourneyView() {
             </button>)}
             {piece.tracks.length < (isFull ? MAX_FULL_SCORE_TRACKS : 3) && <button type="button" className="hg-chip" onClick={addTrack}><Plus size={15} /> Voice</button>}
           </div>
+          <details className="hg-details hg-long-score">
+            <summary>Song length and tempo · {span} beats{piece.tempoMap?.length ? ` · ${piece.tempoMap.length - 1} tempo change${piece.tempoMap.length === 2 ? '' : 's'}` : ''}</summary>
+            {!isFull && <p>This piece uses the short composer ({MAX_COMPOSITION_BEATS} beats, 3 voices). <button type="button" className="hg-chip" onClick={extendToFullSong}>Extend into a full song</button> keeps every note, voice and ID and allows up to {MAX_FULL_SCORE_BEATS} beats and {MAX_FULL_SCORE_TRACKS} voices.</p>}
+            {isFull && <p>Full song: up to {MAX_FULL_SCORE_BEATS} beats, {MAX_FULL_SCORE_NOTES} notes, {MAX_FULL_SCORE_TRACKS} voices. Every art mode and the audio read this same tempo map.</p>}
+            <ul className="hg-tempo-list" aria-label="Tempo map">
+              {tempoPoints.map((point, i) => <li key={point.beat}>
+                <span>{i === 0 ? 'Start' : `Beat ${point.beat + 1}`}</span>
+                <input aria-label={i === 0 ? 'Initial tempo' : `Tempo from beat ${point.beat + 1}`} type="number" min={isFull ? 10 : 40} max={isFull ? 400 : 240} step="1" value={point.bpm}
+                  onChange={(event) => { const bpm = Number(event.target.value); if (Number.isFinite(bpm)) setTempoMap(tempoPoints.map((p) => p.beat === point.beat ? { ...p, bpm } : p)); }} /> BPM
+                {i > 0 && <button type="button" className="hg-icon" aria-label={`Remove tempo change at beat ${point.beat + 1}`} onClick={() => setTempoMap(tempoPoints.filter((p) => p.beat !== point.beat))}><Trash2 size={14} /></button>}
+              </li>)}
+            </ul>
+            <button type="button" className="hg-chip" onClick={addTempoChange} disabled={span < 2}><Plus size={14} /> Tempo change at {Math.max(1, Math.min(span - 1, Math.round(progress >= span ? span / 2 : progress))) + 1}</button>
+          </details>
+          <div className="hg-beat-picker" role="group" aria-label="Go to beat">
+            <label>Go to beat<input aria-label="Go to beat" type="number" min="1" max={span} step="any" value={jumpBeat} onChange={(event) => setJumpBeat(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') goToBeat(); }} /></label>
+            <button type="button" className="hg-chip" onClick={goToBeat}>Go</button>
+          </div>
           <div className="hg-notes" aria-label="Editable note sequence">
             {visibleNotes.map((note) => <button type="button" className="hg-note" key={note.id} onClick={() => audition(note)} aria-pressed={selected?.id === note.id} aria-label={`Select and hear ${noteName(note.midi)} at beat ${note.startBeat + 1}`}><strong>{noteName(note.midi)}</strong><span>Beat {note.startBeat + 1}</span></button>)}
             {!activeNotes.length && <p>Add the first note for this voice.</p>}
@@ -541,7 +632,8 @@ export function CompositionJourneyView() {
           <div className="hg-fields hg-fields--add">
             <label>Pitch<select aria-label="Pitch of new note" value={addPitch} onChange={(event) => setAddPitch(Number(event.target.value))}>{pitchOptions.map((midi) => <option key={midi} value={midi}>{noteName(midi)}</option>)}</select></label>
             <label>Beats<select aria-label="Duration of new note" value={addDuration} onChange={(event) => setAddDuration(Number(event.target.value))}>{DURATION_OPTIONS.map((duration) => <option key={duration} value={duration}>{duration}</option>)}</select></label>
-            <button type="button" className="hg-button hg-button--primary" onClick={addNote} disabled={Math.max(0, ...activeNotes.map((note) => note.startBeat + note.durationBeats)) + addDuration > beatLimit || notes.length >= MAX_FULL_SCORE_NOTES}><Plus size={15} /> Add note</button>
+            <label>At beat<input aria-label="Beat of new note" type="number" min="1" step=".25" placeholder="end" value={addAt} onChange={(event) => setAddAt(event.target.value)} /></label>
+            <button type="button" className="hg-button hg-button--primary" onClick={addNote} disabled={(addAt.trim() !== '' ? Math.max(0, Number(addAt) - 1) : Math.max(0, ...activeNotes.map((note) => note.startBeat + note.durationBeats))) + addDuration > beatLimit || notes.length >= MAX_FULL_SCORE_NOTES}><Plus size={15} /> Add note</button>
           </div>
           {selected && selected.trackId === activeTrack && <details className="hg-details">
             <summary>Edit {noteName(selected.midi)} · Beat {selected.startBeat + 1}</summary>
@@ -549,6 +641,10 @@ export function CompositionJourneyView() {
               <label>Pitch<select aria-label="Selected note pitch" value={selected.midi} onChange={(event) => updateNote(selected.id, { midi: Number(event.target.value) })}>{Array.from(new Set([...pitchOptions, selected.midi])).sort((a, b) => a - b).map((midi) => <option key={midi} value={midi}>{noteName(midi)}</option>)}</select></label>
               <label>Duration<select aria-label="Selected note duration" value={selected.durationBeats} onChange={(event) => updateNote(selected.id, { durationBeats: Number(event.target.value) })}>{Array.from(new Set([...DURATION_OPTIONS, selected.durationBeats])).sort((a, b) => a - b).map((duration) => <option key={duration} value={duration}>{duration}</option>)}</select></label>
             </div>
+            <label className="hg-onset">Starts at beat<input aria-label="Selected note onset" type="number" min="1" step=".25" value={onsetDraft !== '' ? onsetDraft : String(selected.startBeat + 1)}
+              onChange={(event) => setOnsetDraft(event.target.value)}
+              onBlur={() => { const b = Number(onsetDraft) - 1; if (onsetDraft !== '' && Number.isFinite(b) && b >= 0 && b + selected.durationBeats <= beatLimit) updateNote(selected.id, { startBeat: Math.round(b * 4) / 4 }); setOnsetDraft(''); }}
+              onKeyDown={(event) => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur(); }} /></label>
             <label className="hg-note-energy">Energy · {Math.round(selected.velocity * 100)}%<input aria-label="Selected note velocity" type="range" min="0.1" max="1" step="0.05" value={selected.velocity} onChange={(event) => updateNote(selected.id, { velocity: Number(event.target.value) })} /></label>
             <div className="hg-voices">
               <button type="button" className="hg-chip" disabled={selected.startBeat <= 0} onClick={() => updateNote(selected.id, { startBeat: Math.max(0, selected.startBeat - .5) })}>Earlier</button>

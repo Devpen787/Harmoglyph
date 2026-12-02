@@ -181,3 +181,9 @@
 .hg-beat-picker label { display:flex; align-items:center; gap:.4rem; }
 .hg-beat-picker input { width:5rem; padding:.45rem; border:1px solid var(--hg-line); border-radius:6px; background:#211a16; }
 .hg-details li { color:var(--hg-muted); font-size:.8rem; margin:.3rem 0; }
+.hg-tempo-list { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .35rem; }
+.hg-tempo-list li { display: flex; align-items: center; gap: .45rem; font-size: .8rem; color: var(--hg-muted); }
+.hg-tempo-list li span { min-width: 5.2rem; }
+.hg-tempo-list input, .hg-onset input, .hg-fields--add input { width: 5rem; padding: .4rem; border: 1px solid var(--hg-line); border-radius: 6px; background: #211a16; color: var(--hg-ink); }
+.hg-onset { display: flex; align-items: center; gap: .45rem; margin-top: .6rem; font-size: .8rem; }
+.hg-long-score p { margin: .4rem 0; }

@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { MusicalComposition } from '../engine/composition';
 import { frameWindow, type CalculusFrameId } from '../engine/graphicalCalculus';
 import { mathScene, type MathScene } from '../engine/mathScenes';
+import type { Wheel3DProps } from './CalculusArtwork';
 
 type Language = MathScene['language'];
 
@@ -57,19 +58,19 @@ export function MathSceneArtwork({ language, score, beat, frame, label }: { lang
 type ViewName = 'front' | 'side' | 'oblique' | 'top';
 
 /** Rotatable 3D view of the same scene (x, y, z as returned by the engine). */
-export function MathSceneSpace({ language, score, beat, label }: { language: Language; score: MusicalComposition; beat: number; label: string }) {
+export function MathSceneSpace({ language, score, beat, label, camera: savedCamera, onCameraChange, onSelectNote, recolor }: { language: Language; score: MusicalComposition; beat: number; label: string; recolor?: (scene: MathScene) => MathScene } & Omit<Wheel3DProps, 'color'>) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const apiRef = useRef<{ update: (s: MusicalComposition, b: number) => void; setView: (v: ViewName) => void; spin: (d: number) => void } | null>(null);
   const [unavailable, setUnavailable] = useState(false);
-  const latest = useRef({ score, beat });
-  latest.current = { score, beat };
+  const latest = useRef({ score, beat, savedCamera, onCameraChange, onSelectNote, recolor });
+  latest.current = { score, beat, savedCamera, onCameraChange, onSelectNote, recolor };
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     let width = host.clientWidth || 600, height = host.clientHeight || 400;
     let renderer: THREE.WebGLRenderer;
-    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch { setUnavailable(true); return; }
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); } catch { setUnavailable(true); return; }
     setUnavailable(false);
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.setSize(width, height);
@@ -92,15 +93,19 @@ export function MathSceneSpace({ language, score, beat, label }: { language: Lan
     const dotGeometry = new THREE.SphereGeometry(0.018, 10, 8);
     const update = (s: MusicalComposition, b: number) => {
       clear();
-      const sc = mathScene(language, s, b);
+      const raw = mathScene(language, s, b);
+      const sc = latest.current.recolor ? latest.current.recolor(raw) : raw;
       for (const st of sc.strokes) {
         const g = new THREE.BufferGeometry().setFromPoints(st.points.map((p) => new THREE.Vector3(p[0], p[2], -p[1])));
-        content.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: st.color, transparent: true, opacity: st.alpha })));
+        const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: st.color, transparent: true, opacity: st.alpha }));
+        line.userData.noteId = st.noteIds[st.noteIds.length - 1] ?? null;
+        content.add(line);
       }
       for (const d of sc.dots) {
         const m = new THREE.Mesh(dotGeometry, new THREE.MeshBasicMaterial({ color: d.color }));
         m.position.set(d.x, d.z, -d.y);
         m.scale.setScalar(d.r / 4);
+        m.userData.noteId = d.noteId;
         content.add(m);
       }
       host.dataset.beat = String(b);
@@ -118,13 +123,43 @@ export function MathSceneSpace({ language, score, beat, label }: { language: Lan
       controls.target.set(0, 0, 0);
       controls.update();
     };
-    place(28, 24);
-    const setView = (v: ViewName) => { const [a, e] = v === 'front' ? [0, 6] : v === 'side' ? [90, 6] : v === 'top' ? [0, 88] : [28, 24]; place(a, e); };
+    if (latest.current.savedCamera) {
+      const c = latest.current.savedCamera;
+      camera.position.set(...c.position); controls.target.set(...c.target); camera.up.set(...c.up); camera.fov = c.fov; camera.updateProjectionMatrix(); controls.update();
+    } else place(28, 24);
+    const emitCamera = () => latest.current.onCameraChange?.({ position: camera.position.toArray() as [number, number, number], target: controls.target.toArray() as [number, number, number], up: camera.up.toArray() as [number, number, number], fov: camera.fov });
+    controls.addEventListener('end', emitCamera);
+    const ray = new THREE.Raycaster();
+    ray.params.Line = { threshold: 0.03 };
+    let down: { x: number; y: number } | null = null;
+    const onDown = (e: PointerEvent) => { down = { x: e.clientX, y: e.clientY }; };
+    const onUp = (e: PointerEvent) => {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) { down = null; return; }
+      down = null;
+      const rect = renderer.domElement.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), camera);
+      const hit = ray.intersectObjects(content.children, false).find((h) => h.object.userData.noteId);
+      const id = hit?.object.userData.noteId as string | undefined;
+      host.dataset.lastPick = id ?? '';
+      if (id) latest.current.onSelectNote?.(id);
+    };
+    renderer.domElement.addEventListener('pointerdown', onDown);
+    renderer.domElement.addEventListener('pointerup', onUp);
+    (host as HTMLDivElement & { projectNote?: (id: string) => [number, number] | null }).projectNote = (id: string) => {
+      const obj = content.children.find((c) => c.userData.noteId === id && (c as THREE.Mesh).isMesh) ?? content.children.find((c) => c.userData.noteId === id);
+      if (!obj) return null;
+      const box = new THREE.Box3().setFromObject(obj);
+      const p = ((obj as THREE.Mesh).isMesh ? obj.position.clone() : box.getCenter(new THREE.Vector3())).project(camera);
+      const rect = renderer.domElement.getBoundingClientRect();
+      return [rect.left + ((p.x + 1) / 2) * rect.width, rect.top + ((1 - p.y) / 2) * rect.height];
+    };
+    const setView = (v: ViewName) => { const [a, e] = v === 'front' ? [0, 6] : v === 'side' ? [90, 6] : v === 'top' ? [0, 88] : [28, 24]; place(a, e); emitCamera(); };
     const spin = (deg: number) => {
       const off = camera.position.clone().sub(controls.target);
       off.applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(deg));
       camera.position.copy(controls.target).add(off);
       controls.update();
+      emitCamera();
     };
     apiRef.current = { update, setView, spin };
     const resize = new ResizeObserver(() => {
@@ -142,13 +177,14 @@ export function MathSceneSpace({ language, score, beat, label }: { language: Lan
     };
     tick();
     return () => {
-      cancelAnimationFrame(raf); resize.disconnect(); controls.dispose(); clear(); dotGeometry.dispose();
+      cancelAnimationFrame(raf); resize.disconnect(); controls.removeEventListener('end', emitCamera); controls.dispose(); clear();
+      renderer.domElement.removeEventListener('pointerdown', onDown); renderer.domElement.removeEventListener('pointerup', onUp); dotGeometry.dispose();
       grid.geometry.dispose(); (grid.material as THREE.Material).dispose();
       renderer.dispose(); renderer.domElement.remove(); apiRef.current = null;
     };
   }, [language]);
 
-  useEffect(() => { apiRef.current?.update(score, beat); }, [score, beat, language]);
+  useEffect(() => { apiRef.current?.update(score, beat); }, [score, beat, language, recolor]);
 
   return <div className="relative h-full w-full max-w-[1280px]">
     <div ref={hostRef} role="img" aria-label={label} className="absolute inset-0 overflow-hidden rounded-2xl cursor-grab" data-surface={language} />

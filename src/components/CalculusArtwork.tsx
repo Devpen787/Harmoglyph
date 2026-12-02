@@ -3,9 +3,22 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { MusicalComposition } from '../engine/composition';
 import {
-  CALCULUS_GRID, calculusContours, calculusFieldAt, calculusFlowLines, calculusSurface, frameWindow, heightColor,
+  CALCULUS_GRID, calculusContours, calculusFieldAt, calculusFlowLines, calculusSurface, dominantNoteAt, frameWindow, heightColor,
   type CalculusFrameId, type FlowMode,
 } from '../engine/graphicalCalculus';
+import type { StudioCamera } from '../engine/studioOriginals';
+
+export interface Wheel3DProps {
+  /** Saved camera from the editable Original; null uses the default oblique view. */
+  camera?: StudioCamera | null;
+  onCameraChange?: (camera: StudioCamera) => void;
+  /** Click (no drag) on the 3D model resolves to a score note ID. */
+  onSelectNote?: (noteId: string) => void;
+  /** Colour map for height h ∈ [0,1], shared with the 2D artwork. Defaults to the W3 map. */
+  color?: (h: number) => string;
+}
+
+const rgbOf = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
 
 interface FlatProps { score: MusicalComposition; beat: number; frame: CalculusFrameId; flow: FlowMode; label: string }
 
@@ -63,24 +76,24 @@ export function CalculusArtwork({ score, beat, frame, flow, label }: FlatProps) 
     style={{ aspectRatio: `${W} / ${H}`, borderRadius: frame === 'circle' ? '50%' : 4 }} />;
 }
 
-interface SurfaceProps { score: MusicalComposition; beat: number; label: string }
+interface SurfaceProps extends Wheel3DProps { score: MusicalComposition; beat: number; label: string }
 type ViewName = 'front' | 'side' | 'oblique' | 'top';
 const HEIGHT_SCALE = 0.55;
 
 /** Rotatable 3D height surface: z = tanh(F / scale) from calculusSurface, the same F as the colour map. */
-export function CalculusSurfaceView({ score, beat, label }: SurfaceProps) {
+export function CalculusSurfaceView({ score, beat, label, camera: savedCamera, onCameraChange, onSelectNote, color }: SurfaceProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const apiRef = useRef<{ update: (s: MusicalComposition, b: number) => void; setView: (v: ViewName) => void; spin: (deg: number) => void } | null>(null);
   const [unavailable, setUnavailable] = useState(false);
-  const latest = useRef({ score, beat });
-  latest.current = { score, beat };
+  const latest = useRef({ score, beat, savedCamera, onCameraChange, onSelectNote, color });
+  latest.current = { score, beat, savedCamera, onCameraChange, onSelectNote, color };
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     let width = host.clientWidth || 600, height = host.clientHeight || 400;
     let renderer: THREE.WebGLRenderer;
-    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch { setUnavailable(true); return; }
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); } catch { setUnavailable(true); return; }
     setUnavailable(false);
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.setSize(width, height);
@@ -113,7 +126,7 @@ export function CalculusSurfaceView({ score, beat, label }: SurfaceProps) {
           const v = j * n + i;
           const h = surf.height[(n - 1 - j) * n + i];
           pos.setY(v, h * HEIGHT_SCALE);
-          const [r, g, bl] = heightColor(h);
+          const [r, g, bl] = latest.current.color ? rgbOf(latest.current.color(h)) : heightColor(h);
           colors[v * 3] = r / 255; colors[v * 3 + 1] = g / 255; colors[v * 3 + 2] = bl / 255;
         }
       }
@@ -138,15 +151,47 @@ export function CalculusSurfaceView({ score, beat, label }: SurfaceProps) {
       controls.target.set(0, 0.12, 0);
       controls.update();
     };
-    place(28, 32);
-    const setView = (v: ViewName) => { const [a, e] = v === 'front' ? [0, 8] : v === 'side' ? [90, 8] : v === 'top' ? [0, 88] : [28, 32]; place(a, e); };
+    if (latest.current.savedCamera) {
+      const c = latest.current.savedCamera;
+      camera.position.set(...c.position); controls.target.set(...c.target); camera.up.set(...c.up); camera.fov = c.fov; camera.updateProjectionMatrix(); controls.update();
+    } else place(28, 32);
+    const emitCamera = () => latest.current.onCameraChange?.({ position: camera.position.toArray() as [number, number, number], target: controls.target.toArray() as [number, number, number], up: camera.up.toArray() as [number, number, number], fov: camera.fov });
+    controls.addEventListener('end', emitCamera);
+    // Click without drag → nearest dominant note at that point of the surface.
+    const ray = new THREE.Raycaster();
+    let down: { x: number; y: number } | null = null;
+    const onDown = (e: PointerEvent) => { down = { x: e.clientX, y: e.clientY }; };
+    const onUp = (e: PointerEvent) => {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) { down = null; return; }
+      down = null;
+      const rect = renderer.domElement.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), camera);
+      const hit = ray.intersectObject(mesh)[0];
+      if (!hit) return;
+      const id = dominantNoteAt(latest.current.score, latest.current.beat, hit.point.x, -hit.point.z);
+      host.dataset.lastPick = id ?? '';
+      if (id) latest.current.onSelectNote?.(id);
+    };
+    renderer.domElement.addEventListener('pointerdown', onDown);
+    renderer.domElement.addEventListener('pointerup', onUp);
+    const setView = (v: ViewName) => { const [a, e] = v === 'front' ? [0, 8] : v === 'side' ? [90, 8] : v === 'top' ? [0, 88] : [28, 32]; place(a, e); emitCamera(); };
     const spin = (deg: number) => {
       const off = camera.position.clone().sub(controls.target);
       off.applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(deg));
       camera.position.copy(controls.target).add(off);
       controls.update();
+      emitCamera();
     };
     apiRef.current = { update, setView, spin };
+    // Test/automation hook: project a 2D plane point to client coordinates on the canvas.
+    (host as HTMLDivElement & { projectPlanePoint?: (x: number, y: number) => [number, number] | null }).projectPlanePoint = (x: number, y: number) => {
+      ray.set(new THREE.Vector3(x, 5, -y), new THREE.Vector3(0, -1, 0));
+      const hit = ray.intersectObject(mesh)[0];
+      if (!hit) return null;
+      const p = hit.point.clone().project(camera);
+      const rect = renderer.domElement.getBoundingClientRect();
+      return [rect.left + ((p.x + 1) / 2) * rect.width, rect.top + ((1 - p.y) / 2) * rect.height];
+    };
 
     const resize = new ResizeObserver(() => {
       width = Math.max(1, host.clientWidth); height = Math.max(1, host.clientHeight);
@@ -163,13 +208,14 @@ export function CalculusSurfaceView({ score, beat, label }: SurfaceProps) {
     };
     tick();
     return () => {
-      cancelAnimationFrame(raf); resize.disconnect(); controls.dispose();
+      cancelAnimationFrame(raf); resize.disconnect(); controls.removeEventListener('end', emitCamera); controls.dispose();
+      renderer.domElement.removeEventListener('pointerdown', onDown); renderer.domElement.removeEventListener('pointerup', onUp);
       geometry.dispose(); material.dispose(); base.geometry.dispose(); (base.material as THREE.Material).dispose();
       renderer.dispose(); renderer.domElement.remove(); apiRef.current = null;
     };
   }, []);
 
-  useEffect(() => { apiRef.current?.update(score, beat); }, [score, beat]);
+  useEffect(() => { apiRef.current?.update(score, beat); }, [score, beat, color]);
 
   return <div className="relative h-full w-full max-w-[1280px]">
     <div ref={hostRef} role="img" aria-label={label} className="absolute inset-0 overflow-hidden rounded-2xl cursor-grab" data-surface="calculus" />
