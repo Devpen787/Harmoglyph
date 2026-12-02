@@ -187,12 +187,16 @@ export function dynamicsScene(score: MusicalComposition, beat: number): MathScen
   const strokes: SceneStroke[] = [];
   const sorted = started(score, beat);
   let ownerIndex = -1;
+  // Density from the declared full-song length only (fixed per piece, never from notes or `beat`), so lines keep
+  // their weight while they accumulate and future notes cannot change them. Short scores keep full weight.
+  const declared = score.format === 'full-song' ? score.lengthBeats ?? 0 : 0;
+  const density = declared > 48 ? Math.sqrt(48 / declared) : 1;
   for (let s = 0; s < trail.length - 1; s += CHUNK) {
     const part = trail.slice(s, s + CHUNK + 1);
     const mid = part[Math.floor(part.length / 2)].b;
     while (ownerIndex + 1 < sorted.length && sorted[ownerIndex + 1].startBeat <= mid) ownerIndex++;
     const owner = ownerIndex >= 0 ? sorted[ownerIndex] : undefined;
-    strokes.push({ kind: 'aizawa', points: part.map((t) => project(t.p)), color: owner ? voiceColor(score, owner) : '#ffc77d', width: 1.6, alpha: 0.35 + 0.6 * (s / Math.max(1, trail.length)), noteIds: owner ? [owner.id] : [] });
+    strokes.push({ kind: 'aizawa', points: part.map((t) => project(t.p)), color: owner ? voiceColor(score, owner) : '#ffc77d', width: 0.6 + 1.0 * density, alpha: (0.35 + 0.6 * (s / Math.max(1, trail.length))) * (0.3 + 0.7 * density), noteIds: owner ? [owner.id] : [] });
   }
   const head = project(trail[trail.length - 1]?.p ?? [0.1, 0, 0]);
   return { language: 'dynamics', beat, strokes: strokes.filter((st) => st.points.length >= 2), dots: [{ x: head[0], y: head[1], z: head[2], r: 5, color: '#fff3d6', noteId: null }], noteIds: sorted.map((n) => n.id) };
@@ -200,7 +204,8 @@ export function dynamicsScene(score: MusicalComposition, beat: number): MathScen
 
 /* ───────────────────────────── Structures ───────────────────────────── */
 
-export const STRUCTURE_BEATS_PER_TURN = 8;
+/** 8φ beats per turn: incommensurate with any meter, so regularly spaced onsets never alias onto a few spokes. */
+export const STRUCTURE_BEATS_PER_TURN = 8 * (1 + Math.sqrt(5)) / 2;
 export interface MotifLink { fromId: string; toId: string; track: string; interval: number; exact: boolean }
 
 /**
@@ -225,11 +230,13 @@ export function motifLinks(score: MusicalComposition, beat: number): MotifLink[]
   return links;
 }
 
+/** Height rises with onset on a fixed log scale (constant, not score-dependent) so long songs form a helix instead of a stacked column. */
+const STRUCTURE_LOG_SPAN = Math.log1p(1536 / 4);
 /** Node position: angle advances STRUCTURE_BEATS_PER_TURN beats per turn (fixed, not score-length dependent), radius = register. */
 export function structureNode(note: CompositionNote): [number, number, number] {
   const th = (2 * Math.PI * note.startBeat) / STRUCTURE_BEATS_PER_TURN - Math.PI / 2;
   const rho = Math.min(0.9, 0.2 + 0.7 * register(note.midi));
-  return [rho * Math.cos(th), rho * Math.sin(th), 0.8 * Math.tanh(note.startBeat / 16) - 0.4];
+  return [rho * Math.cos(th), rho * Math.sin(th), 1.2 * Math.min(1, Math.log1p(note.startBeat / 4) / STRUCTURE_LOG_SPAN) - 0.6];
 }
 
 export function structuresScene(score: MusicalComposition, beat: number): MathScene {

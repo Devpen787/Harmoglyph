@@ -19,6 +19,17 @@ const Y = (y: number) => S - y * S;
 
 const hex = (n: number) => n.toString(16).padStart(2, '0');
 const parse = (c: string) => [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16));
+// Minimum total contour length per level, in field units (the wheel spans -1..1). A level that only clips
+// a peak draws a ring of radius < ~0.08 whose marching-squares facets read as a polygon; the gradient covers it.
+const MIN_RING_LENGTH = 0.5;
+function ringsOnly<T extends { level?: number; points: Array<[number, number]> }>(segments: T[]): T[] {
+  const length = new Map<number | undefined, number>();
+  for (const s of segments) {
+    const [[ax, ay], [bx, by]] = s.points;
+    length.set(s.level, (length.get(s.level) ?? 0) + Math.hypot(bx - ax, by - ay));
+  }
+  return segments.filter((s) => (length.get(s.level) ?? 0) >= MIN_RING_LENGTH);
+}
 function ramp(stops: string[], t: number): string {
   const u = Math.min(1, Math.max(0, t)) * (stops.length - 1);
   const i = Math.min(stops.length - 2, Math.floor(u));
@@ -27,7 +38,7 @@ function ramp(stops: string[], t: number): string {
 }
 
 export function wheelHeightColor(settings: StudioArtworkSettings, h: number): string {
-  if (settings.palette === 'ember') return '#' + heightColor(h).map(hex).join('');
+  if (settings.palette === 'ember') return '#' + heightColor(h).map(hex).join('');  // W3 colours, unchanged
   const p = ARTWORK_PALETTES[settings.palette];
   return ramp([p.ground, p.glow, p.voices[1], p.voices[0], p.highlight], h);
 }
@@ -63,16 +74,20 @@ export function WheelArtwork({ piece, beat, mode, fieldStyle, settings = DEFAULT
   const scene = useMemo(() => (mode === 'field' ? null : recolor(mathScene(mode, piece, beat), piece, settings)), [piece, beat, mode, settings]);
   const cells = useMemo(() => {
     if (!field || fieldStyle === 'contours') return [];
-    const out: Array<{ x: number; y: number; w: number; h: number; c: string }> = [];
+    const out: Array<{ x: number; y: number; w: number; h: number; c: string; o: number }> = [];
     const w = field.stepX * S, h = field.stepY * S;
     for (let j = 0; j < field.ny; j++) for (let i = 0; i < field.nx; i++) {
       const v = field.height[j * field.nx + i];
       if (v <= 0.002) continue;
-      out.push({ x: X(field.x0 + i * field.stepX) - w / 2, y: Y(field.y0 + j * field.stepY) - h / 2, w: w + 0.6, h: h + 0.6, c: wheelHeightColor(settings, v) });
+      // Low values fade into the frame ground instead of painting the colour map's near-black start (which read as a dark hole).
+      const t = Math.min(1, v / 0.16), o = t * t * (3 - 2 * t);
+      out.push({ x: X(field.x0 + i * field.stepX) - w / 2, y: Y(field.y0 + j * field.stepY) - h / 2, w: w + 0.6, h: h + 0.6, c: wheelHeightColor(settings, v), o });
     }
     return out;
   }, [field, fieldStyle, settings]);
-  const contourPath = useMemo(() => (field ? calculusContours(field).map((c) => `M${X(c.points[0][0]).toFixed(1)} ${Y(c.points[0][1]).toFixed(1)}L${X(c.points[1][0]).toFixed(1)} ${Y(c.points[1][1]).toFixed(1)}`).join('') : ''), [field]);
+  // A level that only just clips a peak yields a handful of marching-squares segments that read as a
+  // polygon (a hexagon on the hottest spot); levels shorter than MIN_RING_LENGTH are left to the gradient.
+  const contourPath = useMemo(() => (field ? ringsOnly(calculusContours(field)).map((c) => `M${X(c.points[0][0]).toFixed(1)} ${Y(c.points[0][1]).toFixed(1)}L${X(c.points[1][0]).toFixed(1)} ${Y(c.points[1][1]).toFixed(1)}`).join('') : ''), [field]);
   const flowPaths = useMemo(() => (field ? calculusFlowLines(field, flowFor(fieldStyle)).map((l) => 'M' + l.points.map(([x, y]) => `${X(x).toFixed(1)} ${Y(y).toFixed(1)}`).join('L')) : []), [field, fieldStyle]);
   const sounded = field?.noteIds ?? scene?.noteIds ?? [];
   const palette = ARTWORK_PALETTES[settings.palette];
@@ -120,7 +135,7 @@ export function WheelArtwork({ piece, beat, mode, fieldStyle, settings = DEFAULT
       {field && <>
         {/* Cells are the exact field samples; a local blur of ~0.7 cell interpolates them smoothly for display and print. */}
         <filter id={`${id}-smooth`} x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB"><feGaussianBlur stdDeviation={(field.stepX * S * 0.7).toFixed(2)} /></filter>
-        <g filter={`url(#${id}-smooth)`}>{cells.map((c, i) => <rect key={i} x={c.x} y={c.y} width={c.w} height={c.h} fill={c.c} />)}</g>
+        <g filter={`url(#${id}-smooth)`}>{cells.map((c, i) => <rect key={i} x={c.x} y={c.y} width={c.w} height={c.h} fill={c.c} fillOpacity={c.o.toFixed(3)} />)}</g>
       </>}
       {field && contourPath && <path d={contourPath} fill="none" stroke={palette.highlight} strokeOpacity={fieldStyle === 'contours' ? .85 : .5} strokeWidth={1.2 * material.line} strokeLinecap="round" />}
       {field && flowPaths.map((d, i) => <path key={i} d={d} fill="none" stroke={settings.palette === 'ember' ? '#74e5dc' : palette.voices[1]} strokeOpacity=".6" strokeWidth={1.5 * material.line} strokeLinecap="round" />)}

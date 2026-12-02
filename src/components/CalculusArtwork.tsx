@@ -113,9 +113,14 @@ export function CalculusSurfaceView({ score, beat, label, camera: savedCamera, o
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geometry, material);
     scene.add(mesh);
-    const base = new THREE.GridHelper(2, 8, 0x4b3a2a, 0x2a2018);
+    const base = new THREE.GridHelper(2, 8, 0x3a2c22, 0x221a14);
     base.position.y = -0.002;
     scene.add(base);
+    // Level sets of the same field, lifted onto the surface: the "carved" detail of the relief.
+    const contourGeometry = new THREE.BufferGeometry();
+    const contourMaterial = new THREE.LineBasicMaterial({ color: 0xfff3d6, transparent: true, opacity: 0.55 });
+    const contourLines = new THREE.LineSegments(contourGeometry, contourMaterial);
+    scene.add(contourLines);
 
     const pos = geometry.getAttribute('position') as THREE.BufferAttribute;
     const update = (s: MusicalComposition, b: number) => {
@@ -127,12 +132,22 @@ export function CalculusSurfaceView({ score, beat, label, camera: savedCamera, o
           const h = surf.height[(n - 1 - j) * n + i];
           pos.setY(v, h * HEIGHT_SCALE);
           const [r, g, bl] = latest.current.color ? rgbOf(latest.current.color(h)) : heightColor(h);
-          colors[v * 3] = r / 255; colors[v * 3 + 1] = g / 255; colors[v * 3 + 2] = bl / 255;
+          // The untouched plate recedes into the ground (lit near-black reads as a brown slab otherwise).
+          const fade = 0.18 + 0.82 * Math.min(1, h / 0.14) ** 2;
+          colors[v * 3] = (r / 255) * fade; colors[v * 3 + 1] = (g / 255) * fade; colors[v * 3 + 2] = (bl / 255) * fade;
         }
       }
       pos.needsUpdate = true;
       (geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
       geometry.computeVertexNormals();
+      const field = calculusFieldAt(s, b, 'square');
+      const seg: number[] = [];
+      for (const c of calculusContours(field)) {
+        const lift = (c.level ?? 0) * HEIGHT_SCALE + 0.004;
+        seg.push(c.points[0][0], lift, -c.points[0][1], c.points[1][0], lift, -c.points[1][1]);
+      }
+      contourGeometry.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3));
+      contourGeometry.computeBoundingSphere();
       host.dataset.beat = String(b);
       host.dataset.peak = String(Math.max(...surf.height));
     };
@@ -144,7 +159,8 @@ export function CalculusSurfaceView({ score, beat, label, camera: savedCamera, o
     controls.dampingFactor = 0.08;
     controls.minDistance = 1.6;
     controls.maxDistance = 6;
-    const dist = () => 3.2 / Math.min(1, camera.aspect);
+    // Fit the 2×2 plate (and peak) with margin in either orientation.
+    const dist = () => 3.6 / Math.min(1, camera.aspect) ** 0.9;
     const place = (azDeg: number, elDeg: number) => {
       const az = THREE.MathUtils.degToRad(azDeg), el = THREE.MathUtils.degToRad(elDeg), d = dist();
       camera.position.set(d * Math.sin(az) * Math.cos(el), d * Math.sin(el), d * Math.cos(az) * Math.cos(el));
@@ -213,7 +229,7 @@ export function CalculusSurfaceView({ score, beat, label, camera: savedCamera, o
     return () => {
       cancelAnimationFrame(raf); resize.disconnect(); controls.removeEventListener('change', onChange); window.clearTimeout(settle); controls.dispose();
       renderer.domElement.removeEventListener('pointerdown', onDown); renderer.domElement.removeEventListener('pointerup', onUp);
-      geometry.dispose(); material.dispose(); base.geometry.dispose(); (base.material as THREE.Material).dispose();
+      geometry.dispose(); material.dispose(); contourGeometry.dispose(); contourMaterial.dispose(); base.geometry.dispose(); (base.material as THREE.Material).dispose();
       renderer.dispose(); renderer.domElement.remove(); apiRef.current = null;
     };
   }, []);

@@ -1,0 +1,138 @@
+{
+  "chrome": {
+    "engine": "chrome",
+    "families": {
+      "Graphical Calculus": {
+        "mode": "field",
+        "sounded": 101,
+        "beat": 200
+      },
+      "Curves": {
+        "mode": "curves",
+        "sounded": 101,
+        "beat": 200
+      },
+      "Dynamics": {
+        "mode": "dynamics",
+        "sounded": 101,
+        "beat": 200
+      },
+      "Structures": {
+        "mode": "structures",
+        "sounded": 101,
+        "beat": 200
+      }
+    },
+    "frames": {
+      "n": 179,
+      "median": 16.7,
+      "p95": 16.7,
+      "max": 16.8,
+      "over50": 0,
+      "beatAdvance": 5.31
+    },
+    "surface": {
+      "ready": true,
+      "idleDriftDeg": 0,
+      "rotateStepDeg": 30
+    },
+    "errors": []
+  },
+  "webkit": {
+    "engine": "webkit",
+    "families": {
+      "Graphical Calculus": {
+        "mode": "field",
+        "sounded": 101,
+        "beat": 200
+      },
+      "Curves": {
+        "mode": "curves",
+        "sounded": 101,
+        "beat": 200
+      },
+      "Dynamics": {
+        "mode": "dynamics",
+        "sounded": 101,
+        "beat": 200
+      },
+      "Structures": {
+        "mode": "structures",
+        "sounded": 101,
+        "beat": 200
+      }
+    },
+    "frames": {
+      "n": 179,
+      "median": 17,
+      "p95": 18,
+      "max": 26,
+      "over50": 0,
+      "beatAdvance": 5.91
+    },
+    "surface": {
+      "ready": true,
+      "idleDriftDeg": 0,
+      "rotateStepDeg": 30
+    },
+    "errors": []
+  },
+  "firefox": {
+    "engine": "firefox",
+    "families": {
+      "Graphical Calculus": {
+        "mode": "field",
+        "sounded": 101,
+        "beat": 200
+      },
+      "Curves": {
+        "mode": "curves",
+        "sounded": 101,
+        "beat": 200
+      },
+      "Dynamics": {
+        "mode": "dynamics",
+        "sounded": 101,
+        "beat": 200
+      },
+      "Structures": {
+        "mode": "structures",
+        "sounded": 101,
+        "beat": 200
+      }
+    },
+    "frames": {
+      "n": 179,
+      "median": 8.3,
+      "p95": 9.3,
+      "max": 25.5,
+      "over50": 0,
+      "beatAdvance": 2.4
+    },
+    "surface": {
+      "ready": true,
+      "idleDriftDeg": 0,
+      "rotateStepDeg": 30
+    },
+    "errors": []
+  },
+  "reducedMotion": {
+    "reduce": {
+      "galleryArtboardChangedWhileIdle": false,
+      "filamentSculptureDriftDeg": 0
+    },
+    "no-preference": {
+      "galleryArtboardChangedWhileIdle": true,
+      "filamentSculptureDriftDeg": 6.18
+    }
+  },
+  "mobile": {
+    "surfaceBox": {
+      "w": 358,
+      "h": 371
+    },
+    "scrollWidth": 390,
+    "tapRotateDeg": 30,
+    "structuresStrokes": 375
+  }
+}
