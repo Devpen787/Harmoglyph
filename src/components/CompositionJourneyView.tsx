@@ -2,33 +2,44 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Box, Download, LibraryBig, Pause, Play, Plus, Trash2 } from 'lucide-react';
 import { chimeraAudio } from '../engine/audioSynth';
 import {
-  MAX_COMPOSITION_BEATS, cloneComposition, midiToHz, noteAsSynthStep, noteName,
+  MAX_COMPOSITION_BEATS, MAX_FULL_SCORE_BEATS, MAX_FULL_SCORE_NOTES, MAX_FULL_SCORE_TRACKS, cloneComposition, midiToHz, noteName,
   sortedNotes, totalBeats, validateComposition, type CompositionNote, type MusicalComposition,
 } from '../engine/composition';
-import { beatAtAudioTime, CompositionLookaheadCursor, planCompositionTimeline } from '../engine/compositionTimeline';
+import { createCompositionTimebase, CompositionLookaheadCursor, planCompositionRange, scoreNoteAsSynthStep, timedNoteAsSynthStep } from '../engine/compositionTimeline';
 import { computeCurrentFrame, describeCurrentNote } from '../engine/compositionCurrent';
 import { ribbonSegments } from '../engine/compositionMotion';
 import { buildFilamentLayer, FILAMENT_PALETTE, type FilamentLayer } from '../engine/filamentMaterial';
-import { LEAP_DIALOGUE_ANCHOR_BEATS } from '../engine/scoreSculpture';
+import { buildScoreSculpture, LEAP_DIALOGUE_ANCHOR_BEATS } from '../engine/scoreSculpture';
 import { ScoreSculptureView } from './ScoreSculptureView';
-import { CalculusArtwork, CalculusSurfaceView } from './CalculusArtwork';
-import { CALCULUS_FRAMES, MATH_LANGUAGES, calculusSvg, frameWindow, type CalculusFrameId, type FlowMode } from '../engine/graphicalCalculus';
-import { sceneSvg } from '../engine/mathScenes';
-import { MathSceneArtwork, MathSceneSpace } from './MathSceneViews';
+import { ScoreFieldArtwork, type FieldStyle } from './ScoreFieldArtwork';
+import { ScoreOrnamentArtwork, ORNAMENT_LABEL } from './ScoreOrnamentArtwork';
+import type { OrnamentMode } from '../engine/scoreOrnaments';
 import { PieceLibraryDialog } from './PieceLibraryDialog';
-import { EXHIBIT_PIECES, PIECE_LIBRARY_KEY, makeNewPiece, recoverPieceLibrary, type SavedPiece } from '../engine/pieceLibrary';
+import { EXHIBIT_PIECES, PIECE_LIBRARY_KEY, makeNewPiece, recoverPieceLibrary, studioState, type SavedPiece, type SavedStudio } from '../engine/pieceLibrary';
+import { StudioArtworkControls } from './StudioArtworkControls';
+import { ScoreFieldRelief } from './ScoreFieldRelief';
+import { buildScoreFieldRelief, fieldReliefCameraToPose, fieldReliefPoseToCamera } from '../engine/ScoreFieldRelief';
+import { resolveScorePassage, type ScorePassage } from '../engine/scorePassage';
+import { PassageInspector } from './PassageInspector';
+import { createStudioOriginal, serializeStudioOriginal, type StudioSourceLink } from '../engine/studioOriginals';
+import { serializeStudioSvg, rasterizeStudioPng, exportStudioGlb, sculptureExportMeshes } from '../engine/studioExports';
 import './CompositionJourneyView.css';
 
 interface ActiveTransport {
   originAudioSeconds: number;
   fromBeat: number;
+  toBeat: number;
+  isPassage: boolean;
+  timebase: ReturnType<typeof createCompositionTimebase>;
   cursor: CompositionLookaheadCursor;
 }
 
 const featuredPiece = EXHIBIT_PIECES[0];
 const emptyDraft = makeNewPiece(0);
 const NO_ANCHORS: number[] = [];
-const MIDI_OPTIONS = Array.from({ length: 37 }, (_, i) => 48 + i);
+const MIDI_OPTIONS = Array.from({ length: 61 }, (_, i) => 36 + i);
+const FULL_MIDI_OPTIONS = Array.from({ length: 128 }, (_, i) => i);
+const NOTE_PAGE = 36;
 const DURATION_OPTIONS = [.5, 1, 1.5, 2, 3, 4];
 const fileStem = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'harmoglyph';
 
@@ -51,8 +62,8 @@ function frameArtwork(layer: FilamentLayer | null) {
   return `${(minX + maxX - width) / 2} ${(minY + maxY - height) / 2} ${width} ${height}`;
 }
 
-function download(data: string, type: string, filename: string) {
-  const url = URL.createObjectURL(new Blob([data], { type }));
+function download(data: string | Blob | ArrayBuffer, type: string, filename: string) {
+  const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type }));
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = filename;
@@ -72,10 +83,17 @@ export function CompositionJourneyView() {
   const [activeTrack, setActiveTrack] = useState(composition.tracks[0]?.id ?? 'lead');
   const [addPitch, setAddPitch] = useState(67);
   const [addDuration, setAddDuration] = useState(1);
-  const [sculpture, setSculpture] = useState(false);
-  const [look, setLook] = useState<'filament' | 'curves' | 'calculus' | 'dynamics' | 'structures'>('filament');
-  const [calcFrame, setCalcFrame] = useState<CalculusFrameId>('square');
-  const [calcFlow, setCalcFlow] = useState<FlowMode>('gradient');
+  const [studio, setStudio] = useState<SavedStudio>(() => studioState(createStudioOriginal(featuredPiece.score)));
+  const { artwork } = studio;
+  const { mode: artMode, fieldStyle, view } = artwork;
+  const sculpture = view !== 'artwork';
+  const [passageTarget, setPassageTarget] = useState<string | number | null>(null);
+  const [notePage, setNotePage] = useState(0);
+  const [inspectBeat, setInspectBeat] = useState('1');
+  const [importWarnings, setImportWarnings] = useState<string[]>([]);
+  const [exportError, setExportError] = useState('');
+  const [transportRevision, setTransportRevision] = useState(0);
+  const rangeEnd = useRef<number | null>(null);
   const [motionPaused, setMotionPaused] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [showComplete, setShowComplete] = useState(true);
@@ -84,6 +102,7 @@ export function CompositionJourneyView() {
   const transportRef = useRef<ActiveTransport | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const editorRef = useRef<HTMLElement | null>(null);
+  const inspectorRef = useRef<HTMLDetailsElement | null>(null);
   const galleryButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const piece = editing ? composition : exhibit.score;
@@ -100,20 +119,25 @@ export function CompositionJourneyView() {
   const invalid = useMemo(() => validateComposition(piece), [piece]);
   const span = totalBeats(piece);
   const progress = showComplete ? span : playhead;
-  const selected = notes.find((note) => note.id === selectedId) ?? notes[0];
-  const activeNotes = notes.filter((note) => note.trackId === activeTrack);
-  const noteMotion = useMemo(() => editing && selected && !invalid.length ? describeCurrentNote(piece, selected.id) : null, [editing, piece, selected, invalid]);
-  const completeFrame = useMemo(() => invalid.length ? null : computeCurrentFrame(piece, span), [piece, span, invalid]);
+  const scoreClock = useMemo(() => invalid.length ? null : createCompositionTimebase(piece), [piece, invalid]);
+  const noteIndex = useMemo(() => new Map(notes.map((note) => [note.id, note])), [notes]);
+  const selected = noteIndex.get(selectedId) ?? notes[0];
+  const activeNotes = useMemo(() => notes.filter((note) => note.trackId === activeTrack), [notes, activeTrack]);
+  const visibleNotes = activeNotes.slice(notePage * NOTE_PAGE, (notePage + 1) * NOTE_PAGE);
+  const isFull = piece.format === 'full-song';
+  const beatLimit = isFull ? MAX_FULL_SCORE_BEATS : MAX_COMPOSITION_BEATS;
+  const pitchOptions = isFull ? FULL_MIDI_OPTIONS : MIDI_OPTIONS;
+  const passage = useMemo(() => passageTarget === null || invalid.length ? null : resolveScorePassage(piece, passageTarget), [piece, passageTarget, invalid]);
+  const noteMotion = useMemo(() => editing && !isFull && selected && !invalid.length ? describeCurrentNote(piece, selected.id) : null, [editing, isFull, piece, selected, invalid]);
+  const renderFilament = artMode === 'filament' && !sculpture && !isFull;
+  const completeFrame = useMemo(() => !renderFilament || invalid.length ? null : computeCurrentFrame(piece, span), [piece, span, invalid, renderFilament]);
   const completeLayer = useMemo(() => completeFrame && buildFilamentLayer(piece, completeFrame, completeFrame, { variant: 'volume' }), [piece, completeFrame]);
   const viewBox = useMemo(() => frameArtwork(completeLayer), [completeLayer]);
   const frame = useMemo(() => showComplete ? completeFrame : completeFrame && computeCurrentFrame(piece, progress), [completeFrame, piece, progress, showComplete]);
   const layer = useMemo(() => showComplete ? completeLayer : frame && completeFrame && buildFilamentLayer(piece, frame, completeFrame, { variant: 'volume' }), [piece, frame, completeFrame, completeLayer, showComplete]);
-  const segments = useMemo(() => editing ? frame?.tracks.flatMap(ribbonSegments) ?? [] : [], [editing, frame]);
+  const segments = useMemo(() => frame?.tracks.flatMap(ribbonSegments) ?? [], [frame]);
   const ambient = !editing && showComplete && !motionPaused && !libraryOpen;
-  const calculus = look === 'calculus';
-  const filament = look === 'filament';
-  const mathScene = look === 'curves' || look === 'dynamics' || look === 'structures' ? look : null;
-  const viewName = sculpture ? 'Artwork' : calculus ? '3D surface' : mathScene ? '3D view' : 'Sculpture';
+  const viewName = sculpture ? 'Artwork' : artMode === 'field' || isFull ? 'Field relief' : 'Sculpture';
   const [viewLeft, , viewWidth] = viewBox.split(' ').map(Number);
   const voiceIndex = useMemo(() => new Map(piece.tracks.map((track, index) => [track.id, index])), [piece.tracks]);
 
@@ -123,14 +147,31 @@ export function CompositionJourneyView() {
     chimeraAudio.stopScheduledNotes();
   };
 
+  const updateStudio = (next: SavedStudio) => {
+    setStudio(next);
+    if (editing) setLibrary((current) => ({ ...current, pieces: current.pieces.map((entry) => entry.key === current.activeKey ? { ...entry, studio: next } : entry) }));
+  };
+  const updateArt = (next: Partial<SavedStudio['artwork']>) => updateStudio({
+    ...studio, artwork: { ...artwork, ...next },
+    camera: next.mode !== undefined && (next.mode === 'field') !== (artwork.mode === 'field') && !isFull ? null : studio.camera,
+  });
+
   const commit = (next: MusicalComposition) => {
     stopTransport();
+    rangeEnd.current = null;
     setPlayhead(0);
     setShowComplete(true);
     const score = { ...next, id: 'custom' };
     setComposition(score);
     if (!validateComposition(score).length) {
-      setLibrary((current) => ({ ...current, pieces: current.pieces.map((entry) => entry.key === current.activeKey ? { ...entry, score } : entry) }));
+      const refs = new Map<string, StudioSourceLink>();
+      for (const link of studio.sourceLinks) {
+        const found = link.noteIds.map((id) => resolveScorePassage(score, id)).find((entry) => entry);
+        if (found) refs.set(sourceLink(found, link.mapping).regionId, sourceLink(found, link.mapping));
+      }
+      const nextStudio = { ...studio, sourceLinks: [...refs.values()] };
+      setStudio(nextStudio);
+      setLibrary((current) => ({ ...current, pieces: current.pieces.map((entry) => entry.key === current.activeKey ? { ...entry, score, studio: nextStudio } : entry) }));
     }
   };
 
@@ -139,32 +180,30 @@ export function CompositionJourneyView() {
   };
 
   const audition = (note: CompositionNote) => {
-    setSelectedId(note.id);
+    selectVisualNote(note);
     const track = composition.tracks.find((t) => t.id === note.trackId);
-    chimeraAudio.triggerStep(noteAsSynthStep(note, composition.bpm), track?.voice ?? 'music-box', 'harmonic-sine', 0);
+    chimeraAudio.triggerStep(scoreNoteAsSynthStep(composition, note), track?.voice ?? 'music-box', 'harmonic-sine', 0);
   };
 
   const addNote = () => {
     const trackNotes = notes.filter((note) => note.trackId === activeTrack);
     const startBeat = Math.max(0, ...trackNotes.map((note) => note.startBeat + note.durationBeats));
-    if (startBeat + addDuration > MAX_COMPOSITION_BEATS) return;
+    if (startBeat + addDuration > beatLimit || notes.length >= MAX_FULL_SCORE_NOTES) return;
     const id = `${activeTrack}-${Date.now()}-${composition.notes.length + 1}`;
     commit({ ...composition, notes: [...composition.notes, { id, trackId: activeTrack, midi: addPitch, startBeat, durationBeats: addDuration, velocity: .78 }] });
     setSelectedId(id);
   };
 
   const addTrack = () => {
-    if (composition.tracks.length >= 3) return;
-    const id = `voice-${composition.tracks.length + 1}`;
+    if (composition.tracks.length >= (isFull ? MAX_FULL_SCORE_TRACKS : 3)) return;
+    const id = `voice-${crypto.randomUUID()}`;
     commit({ ...composition, tracks: [...composition.tracks, { id, label: `Voice ${composition.tracks.length + 1}`, voice: 'celestial-chime' }] });
     setActiveTrack(id);
   };
 
-  const play = () => {
-    if (playing) { stopTransport(); return; }
-    if (invalid.length || !notes.length) return;
-    const start = showComplete || playhead >= span ? 0 : playhead;
-    // Unlock the AudioContext in the explicit user gesture and reserve a short lead.
+  const startTransport = (start: number, end: number, isPassage = false) => {
+    if (invalid.length || !notes.length || !(end > start)) return;
+    if (playing) chimeraAudio.stopScheduledNotes();
     const origin = chimeraAudio.preparePlayback(0.15);
     if (origin === null) {
       setAudioError('Audio could not start. Try Play again.');
@@ -172,15 +211,24 @@ export function CompositionJourneyView() {
     }
     setAudioError('');
     chimeraAudio.stopScheduledNotes();
+    rangeEnd.current = isPassage ? end : null;
     transportRef.current = {
-      originAudioSeconds: origin,
-      fromBeat: start,
-      cursor: new CompositionLookaheadCursor(planCompositionTimeline(piece, start)),
+      originAudioSeconds: origin, fromBeat: start, toBeat: end, isPassage,
+      timebase: createCompositionTimebase(piece),
+      cursor: new CompositionLookaheadCursor(planCompositionRange(piece, start, end)),
     };
     setShowComplete(false);
     setPlayhead(start);
     setPlaying(true);
+    setTransportRevision((current) => current + 1);
   };
+  const play = () => {
+    if (playing) { stopTransport(); return; }
+    const start = showComplete || playhead >= span ? 0 : playhead;
+    const end = rangeEnd.current !== null && rangeEnd.current > start ? rangeEnd.current : span;
+    startTransport(start, end, rangeEnd.current !== null && rangeEnd.current > start);
+  };
+  const playPassage = (selection: ScorePassage) => startTransport(selection.startBeat, Math.min(span, selection.endBeat), true);
 
   useEffect(() => {
     if (!playing) return;
@@ -196,11 +244,12 @@ export function CompositionJourneyView() {
       for (const event of upcoming) {
         const voice = piece.tracks.find((t) => t.id === event.note.trackId)?.voice ?? 'music-box';
         chimeraAudio.scheduleStepAt(
-          noteAsSynthStep(event.note, piece.bpm),
+          timedNoteAsSynthStep(event),
           session.originAudioSeconds + event.startOffsetSeconds,
           voice,
           'harmonic-sine',
           0,
+          isFull || session.isPassage ? event.durationSeconds : undefined,
         );
       }
     };
@@ -211,14 +260,14 @@ export function CompositionJourneyView() {
     const tick = () => {
       const audioNow = chimeraAudio.getAudioClockTime();
       if (audioNow !== null) {
-        const beat = beatAtAudioTime(
-          piece.bpm, session.fromBeat, session.originAudioSeconds, audioNow, span,
-        );
+        const beat = session.timebase.beatAtAudioTime(session.fromBeat, session.originAudioSeconds, audioNow, session.toBeat);
         setPlayhead(beat);
-        if (beat >= span) {
+        if (beat >= session.toBeat) {
           transportRef.current = null;
+          rangeEnd.current = null;
           setPlaying(false);
-          setShowComplete(true);
+          if (session.isPassage) chimeraAudio.stopScheduledNotes();
+          setShowComplete(session.toBeat >= span);
           return;
         }
       }
@@ -229,7 +278,7 @@ export function CompositionJourneyView() {
       window.clearInterval(scheduler);
       cancelAnimationFrame(frame);
     };
-  }, [playing, piece, span]);
+  }, [playing, piece, span, transportRevision, isFull]);
 
   useEffect(() => {
     if (!playing) return;
@@ -246,7 +295,9 @@ export function CompositionJourneyView() {
   const switchMode = (next: boolean) => {
     stopTransport();
     setAudioError('');
-    setSculpture(false);
+    rangeEnd.current = null;
+    setPassageTarget(null);
+    setNotePage(0);
     setShowComplete(true);
     setPlayhead(0);
     setEditing(next);
@@ -262,13 +313,18 @@ export function CompositionJourneyView() {
     setComposition(entry.score);
     setSelectedId(entry.score.notes[0]?.id ?? '');
     setActiveTrack(entry.score.tracks[0].id);
+    const saved = entry.studio ?? studioState(createStudioOriginal(entry.score, { mode: entry.score.format === 'full-song' ? 'field' : 'filament' }));
+    setStudio(entry.score.format === 'full-song' && saved.artwork.mode === 'filament' ? { ...saved, artwork: { ...saved.artwork, mode: 'field' } } : saved);
     setLibraryOpen(false);
+    setImportWarnings([]);
     switchMode(true);
+    setPassageTarget(saved.sourceLinks.at(-1)?.noteIds[0] ?? null);
   };
 
-  const createPiece = (source?: MusicalComposition) => {
+  const createPiece = (source?: MusicalComposition, sourceStudio?: SavedStudio, warnings: string[] = []) => {
     const score = source ? cloneComposition(source) : makeNewPiece(library.pieces.length);
-    openPiece({ key: crypto.randomUUID(), score }, true);
+    openPiece({ key: crypto.randomUUID(), score, studio: sourceStudio }, true);
+    setImportWarnings(warnings);
   };
 
   const browsePiece = (score: MusicalComposition) => {
@@ -276,40 +332,73 @@ export function CompositionJourneyView() {
     if (!entry) return;
     setLibraryOpen(false);
     setExhibit(entry);
+    setStudio(studioState(createStudioOriginal(entry.score)));
+    setImportWarnings([]);
     switchMode(false);
   };
 
-  const saveArtwork = () => {
-    if (mathScene) {
-      download(sceneSvg(mathScene, piece, span, frameWindow(calcFrame), calcFrame === 'circle'), 'image/svg+xml;charset=utf-8', `${fileStem(piece.title)}-${mathScene}-${calcFrame}.svg`);
-      return;
+  const getOriginal = () => createStudioOriginal(piece, artwork, {
+    camera: studio.camera, seed: studio.seed, sourceLinks: studio.sourceLinks,
+  });
+  const saveArtwork = async (format: 'svg' | 'png' | 'glb' | 'original') => {
+    setExportError('');
+    try {
+      const original = getOriginal();
+      const stem = fileStem(piece.title);
+      if (format === 'original') {
+        download(serializeStudioOriginal(original), 'application/json', stem + '-original.json');
+      } else if (format === 'glb') {
+        const meshes = view === 'field-relief' || (view === 'artwork' && (isFull || artMode === 'field'))
+          ? buildScoreFieldRelief(piece, span, span, artwork)
+          : sculptureExportMeshes(buildScoreSculpture(piece, 'separated'));
+        const glb = exportStudioGlb(meshes, original);
+        download(Uint8Array.from(glb).buffer, 'model/gltf-binary', stem + '-sculpture.glb');
+      } else if (svgRef.current && format === 'svg') {
+        download(serializeStudioSvg(svgRef.current, original), 'image/svg+xml;charset=utf-8', stem + '-artwork.svg');
+      } else if (svgRef.current && format === 'png') {
+        download(await rasterizeStudioPng(svgRef.current, original), 'image/png', stem + '-print.png');
+      }
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'Could not export this artwork.');
     }
-    if (calculus) {
-      download(calculusSvg(piece, span, { frame: calcFrame, flow: calcFlow }), 'image/svg+xml;charset=utf-8', `${fileStem(piece.title)}-calculus-${calcFrame}.svg`);
-      return;
-    }
-    if (!svgRef.current) return;
-    const clone = svgRef.current.cloneNode(true) as SVGSVGElement;
-    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-    const [, , width, height] = viewBox.split(' ').map(Number);
-    clone.setAttribute('width', '1600');
-    clone.setAttribute('height', String(Math.round(1600 * height / width)));
-    clone.removeAttribute('class');
-    clone.querySelectorAll('[data-transient]').forEach((element) => element.remove());
-    const [left, top] = viewBox.split(' ').map(Number);
-    const ground = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    ground.setAttribute('x', String(left));
-    ground.setAttribute('y', String(top));
-    ground.setAttribute('width', String(width));
-    ground.setAttribute('height', String(height));
-    ground.setAttribute('fill', '#100e0d');
-    clone.prepend(ground);
-    download(new XMLSerializer().serializeToString(clone), 'image/svg+xml;charset=utf-8', `${fileStem(piece.title)}-artwork.svg`);
   };
 
+  const sourceLink = (next: ScorePassage, mapping: string): StudioSourceLink => ({
+    regionId: `region:${next.startBeat.toFixed(6)}:${next.endBeat.toFixed(6)}`,
+    fromBeat: next.startBeat, toBeat: next.endBeat,
+    noteIds: next.notes.map((entry) => entry.noteId), mapping,
+  });
+  const rememberSelection = (next: ScorePassage) => {
+    const region = sourceLink(next, view === 'sculpture' ? 'filament.current-xy-thickness.v1' : view === 'field-relief' ? 'field.gaussian-height.v1' : `${artMode}.studio.v1`);
+    updateStudio({ ...studio, sourceLinks: [...studio.sourceLinks.filter((entry) => entry.regionId !== region.regionId), region].slice(-100) });
+  };
   const selectVisualNote = (note: CompositionNote) => {
     setSelectedId(note.id);
     setActiveTrack(note.trackId);
+    setPassageTarget(note.id);
+    if (inspectorRef.current) inspectorRef.current.open = true;
+    const voiceNotes = notes.filter((entry) => entry.trackId === note.trackId);
+    const index = voiceNotes.findIndex((entry) => entry.id === note.id);
+    setNotePage(Math.max(0, Math.floor(index / NOTE_PAGE)));
+    const next = resolveScorePassage(piece, note.id);
+    if (next) rememberSelection(next);
+  };
+  const selectNoteId = (noteId: string) => {
+    const note = noteIndex.get(noteId);
+    if (note) selectVisualNote(note);
+  };
+
+  const inspectAtBeat = () => {
+    const inputBeat = Number(inspectBeat);
+    if (!Number.isFinite(inputBeat) || inputBeat < 1 || inputBeat >= span + 1) return;
+    const beat = inputBeat - 1;
+    setPassageTarget(beat);
+    const next = resolveScorePassage(piece, beat);
+    if (next) rememberSelection(next);
+  };
+  const secondsLabel = (seconds: number) => {
+    const rounded = Math.floor(seconds);
+    return Math.floor(rounded / 60) + ':' + String(rounded % 60).padStart(2, '0');
   };
 
   return <>
@@ -327,9 +416,9 @@ export function CompositionJourneyView() {
           </div>
 
           <div className={`hg-artboard${sculpture ? ' hg-artboard--sculpture' : ''}`}>
-            {!sculpture && calculus && !invalid.length && <CalculusArtwork score={piece} beat={progress} frame={calcFrame} flow={calcFlow} label={`Graphical Calculus artwork for ${piece.title}`} />}
-            {!sculpture && mathScene && !invalid.length && <MathSceneArtwork language={mathScene} score={piece} beat={progress} frame={calcFrame} label={`${look} artwork for ${piece.title}`} />}
-            {!sculpture && filament && <svg ref={svgRef} viewBox={viewBox} role={editing ? 'group' : 'img'} aria-label={`Score-generated artwork for ${piece.title}`} className={`hg-artwork${ambient ? ' hg-artwork--floating' : ''}`}>
+            {!sculpture && artMode === 'field' && !invalid.length && <ScoreFieldArtwork piece={piece} span={span} beat={progress} complete={showComplete} style={fieldStyle} svgRef={svgRef} settings={artwork} onSelectNote={selectNoteId} />}
+            {!sculpture && artMode !== 'filament' && artMode !== 'field' && !invalid.length && <ScoreOrnamentArtwork piece={piece} span={span} beat={progress} mode={artMode} svgRef={svgRef} settings={artwork} onSelectNote={selectNoteId} />}
+            {!sculpture && artMode === 'filament' && <svg ref={svgRef} viewBox={viewBox} role="group" aria-label={`Score-generated artwork for ${piece.title}`} className={`hg-artwork${ambient ? ' hg-artwork--floating' : ''}`}>
               <defs>
                 <radialGradient id="hg-light"><stop stopColor="#fff7dd" /><stop offset=".2" stopColor="#ffe4aa" stopOpacity=".78" /><stop offset="1" stopColor="#f3a351" stopOpacity="0" /></radialGradient>
                 <filter id="hg-halo" x="-30%" y="-55%" width="160%" height="210%"><feGaussianBlur stdDeviation="6" /></filter>
@@ -344,7 +433,7 @@ export function CompositionJourneyView() {
                 {layer.strands.map((strand) => <path key={strand.key} d={strand.d} fill="none" stroke={`url(#hg-voice-${voiceIndex.get(strand.trackId)})`} strokeOpacity={strand.kind === 'rest' ? strand.opacity * .56 : Math.min(.94, strand.opacity * 1.54)} strokeWidth={strand.width * (strand.kind === 'note' ? 1.12 : .87)} strokeLinecap="round" strokeDasharray={strand.kind === 'rest' ? '0.4 2.2' : undefined} />)}
                 {layer.cores.map((core) => <path key={core.key} d={core.d} fill="none" stroke={FILAMENT_PALETTE.bone} strokeOpacity=".50" strokeWidth=".55" />)}
               </g>}
-              {filament && ambient && completeFrame?.tracks.map((track, index) => {
+              {ambient && completeFrame?.tracks.map((track, index) => {
                 const path = track.samples.filter((_, sampleIndex) => sampleIndex % 4 === 0).map((sample) => `${sample.x},${sample.y}`).join(' L');
                 return path && <circle key={track.trackId} className="hg-ambient-light" data-transient="" aria-hidden="true" r={15 - index * 2} fill="url(#hg-light)">
                   <animateMotion path={`M${path}`} dur={`${span * 120 / piece.bpm}s`} repeatCount="indefinite" />
@@ -353,7 +442,7 @@ export function CompositionJourneyView() {
               })}
               {!showComplete && frame?.tracks.map((track) => track.head && <circle key={track.trackId} data-transient="" aria-hidden="true" cx={track.head.x} cy={track.head.y} r={10} fill="url(#hg-light)" />)}
               {segments.map((segment, index) => {
-                const note = notes.find((item) => item.id === segment.noteId);
+                const note = segment.noteId === null ? undefined : noteIndex.get(segment.noteId);
                 if (!note) return null;
                 const current = selected?.id === note.id;
                 return <path key={`${note.id}-${index}`} data-transient="" d={segment.d} fill="transparent" className="hg-note-target" role="button" tabIndex={0} aria-pressed={current}
@@ -361,9 +450,8 @@ export function CompositionJourneyView() {
                   onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectVisualNote(note); } }} />;
               })}
             </svg>}
-            {sculpture && calculus && <CalculusSurfaceView score={piece} beat={progress} label={`3D height surface of ${piece.title}, the same field as the colour map. Drag to rotate.`} />}
-            {sculpture && mathScene && <MathSceneSpace language={mathScene} score={piece} beat={progress} label={`3D view of the ${look} artwork for ${piece.title}. Drag to rotate.`} />}
-            {sculpture && filament && <ScoreSculptureView composition={piece} depth="separated" anchorBeats={editing && piece.id === 'leap-dialogue' ? LEAP_DIALOGUE_ANCHOR_BEATS : NO_ANCHORS} />}
+            {view === 'sculpture' && !invalid.length && <ScoreSculptureView composition={piece} depth="separated" anchorBeats={piece.id === 'leap-dialogue' ? LEAP_DIALOGUE_ANCHOR_BEATS : NO_ANCHORS} selectedNoteId={selectedId} onSelectNote={selectNoteId} cameraPose={studio.camera} onCameraPose={(camera) => updateStudio({ ...studio, camera })} />}
+            {view === 'field-relief' && !invalid.length && <ScoreFieldRelief piece={piece} span={span} beat={progress} settings={artwork} onSelectNote={selectNoteId} svgRef={svgRef} camera={studio.camera ? fieldReliefPoseToCamera(studio.camera) : undefined} onCameraChange={(camera) => updateStudio({ ...studio, camera: fieldReliefCameraToPose(camera) })} />}
             {editing && !notes.length && <p className="hg-artboard-message">Add a note to begin.</p>}
           </div>
 
@@ -371,73 +459,108 @@ export function CompositionJourneyView() {
             <button type="button" className="hg-button" onClick={play} disabled={!!invalid.length || !notes.length}>
               {playing ? <Pause size={17} /> : <Play size={17} />} {playing ? 'Pause music' : showComplete || !playhead ? 'Play with sound' : 'Resume music'}
             </button>
-            <button type="button" className="hg-button" onClick={() => setSculpture(!sculpture)} disabled={!!invalid.length || !notes.length}>
+            <button type="button" className="hg-button" onClick={() => {
+              const target = sculpture ? 'artwork' : artMode === 'field' || isFull ? 'field-relief' : 'sculpture';
+              updateStudio({ ...studio, artwork: { ...artwork, view: target }, camera: studio.camera });
+            }} disabled={!!invalid.length || !notes.length}>
               <Box size={17} /> {viewName}
             </button>
-            {!editing && <button ref={galleryButtonRef} type="button" className="hg-button hg-button--primary" onClick={() => activeDraft ? switchMode(true) : createPiece()}>
+            {!editing && <button ref={galleryButtonRef} type="button" className="hg-button hg-button--primary" onClick={() => activeDraft ? openPiece(activeDraft) : createPiece()}>
               {activeDraft ? 'Continue composing' : 'Make your own'} <ArrowRight size={17} />
             </button>}
-            {editing && !sculpture && showComplete && <button type="button" className="hg-button" disabled={!!invalid.length || !notes.length} onClick={saveArtwork}><Download size={17} /> Export SVG</button>}
+
           </div>
-          <div className="hg-languages" role="group" aria-label="Math language">
-            <button type="button" className="hg-chip" aria-pressed={filament} onClick={() => setLook('filament')}>Filament</button>
-            {MATH_LANGUAGES.map((lang) => <button key={lang.id} type="button" className="hg-chip" title={lang.note} aria-pressed={look === lang.id} onClick={() => setLook(lang.id)}>{lang.label}</button>)}
-          </div>
-          {!filament && <details className="hg-details hg-calculus-settings">
-            <summary>Frame and flow</summary>
-            <div className="hg-voices" role="group" aria-label="Frame">
-              {(Object.keys(CALCULUS_FRAMES) as CalculusFrameId[]).map((id) => <button key={id} type="button" className="hg-chip" aria-pressed={calcFrame === id} onClick={() => setCalcFrame(id)}>{CALCULUS_FRAMES[id].label}</button>)}
+          {!sculpture && <div className="hg-field-controls" role="group" aria-label="Artwork interpretation">
+            {!isFull && <button type="button" className="hg-chip" aria-pressed={artMode === 'filament'} onClick={() => updateArt({ mode: 'filament' })}>Filament</button>}
+            <button type="button" className="hg-chip" aria-pressed={artMode === 'field'} onClick={() => updateArt({ mode: 'field' })}>Graphical Calculus</button>
+            {(Object.keys(ORNAMENT_LABEL) as OrnamentMode[]).map((mode) => <button key={mode} type="button" className="hg-chip" aria-pressed={artMode === mode} onClick={() => updateArt({ mode })}>{ORNAMENT_LABEL[mode]}</button>)}
+            {artMode === 'field' && <label>Field view <select aria-label="Field view" value={fieldStyle} onChange={(event) => updateArt({ fieldStyle: event.target.value as FieldStyle })}>
+              <option value="gradient">Gradient</option>
+              <option value="contours">Contours</option>
+              <option value="flow">Flow field</option>
+            </select></label>}
+          </div>}
+          {(artMode !== 'filament' || view === 'field-relief') && <StudioArtworkControls settings={artwork} onChange={(settings) => updateArt(settings)} />}
+          <details ref={inspectorRef} className="hg-studio-panel">
+            <summary>Find the music in the artwork</summary>
+            <div className="hg-beat-picker">
+              <label>Beat<input aria-label="Inspect beat" type="number" min="1" max={span} step="any" value={inspectBeat} onChange={(event) => setInspectBeat(event.target.value)} /></label>
+              <button type="button" className="hg-chip" onClick={inspectAtBeat}>Inspect beat</button>
             </div>
-            {calculus && <div className="hg-voices" role="group" aria-label="Flow">
-              {([['gradient', 'Flow uphill'], ['rotated', 'Flow along contours'], ['off', 'No flow']] as Array<[FlowMode, string]>).map(([id, text]) => <button key={id} type="button" className="hg-chip" aria-pressed={calcFlow === id} onClick={() => setCalcFlow(id)}>{text}</button>)}
-            </div>}
-            <p>{calculus ? 'Each note adds a bump where its pitch class and register sit, growing while it sounds. The colour, contour lines, flow and 3D surface all read the same field.' : MATH_LANGUAGES.find((l) => l.id === look)?.note}</p>
+            <PassageInspector passage={passage} onPlay={playPassage}
+              mapping={view === 'field-relief' ? 'Pitch, onset and duration shape the field surface.' : `Score-derived selection in ${artMode === 'field' ? 'Graphical Calculus' : artMode}.`}
+              playing={playing && rangeEnd.current !== null} onStop={stopTransport} />
+          </details>
+          {!invalid.length && <details className="hg-studio-panel">
+            <summary>Keep or export this artwork</summary>
+            <div className="hg-export-actions">
+              <button type="button" className="hg-chip" onClick={() => void saveArtwork('original')}>Save editable original</button>
+              {view !== 'sculpture' && <button type="button" className="hg-chip" disabled={!showComplete} onClick={() => void saveArtwork('svg')}>Export SVG</button>}
+              {view !== 'sculpture' && <button type="button" className="hg-chip" disabled={!showComplete} onClick={() => void saveArtwork('png')}>Export print PNG</button>}
+              <button type="button" className="hg-chip" onClick={() => void saveArtwork('glb')}>Export 3D GLB</button>
+            </div>
+            {!showComplete && view !== 'sculpture' && <p>Finish playback or seek to the end for a finished 2D export.</p>}
           </details>}
+          {exportError && <p className="hg-status" role="alert">{exportError}</p>}
           {audioError && <p className="hg-status" role="status">{audioError}</p>}
-          {!editing && !sculpture && filament && showComplete && <button type="button" className="hg-motion-control" onClick={() => setMotionPaused(!motionPaused)}>{motionPaused ? 'Resume visual motion' : 'Pause visual motion'}</button>}
-          {editing && <label className="hg-scrubber">
-            <span>Position <span>{progress.toFixed(1)} / {span} beats</span></span>
-            <input aria-label="Song position" type="range" min="0" max={span} step=".25" value={progress} onChange={(event) => { stopTransport(); setShowComplete(false); setPlayhead(Number(event.target.value)); }} />
+          {!editing && !sculpture && artMode === 'filament' && showComplete && <button type="button" className="hg-motion-control" onClick={() => setMotionPaused(!motionPaused)}>{motionPaused ? 'Resume visual motion' : 'Pause visual motion'}</button>}
+          {notes.length > 0 && <label className="hg-scrubber">
+            <span>Song position <span>{scoreClock ? secondsLabel(scoreClock.secondsAtBeat(progress)) + ' / ' + secondsLabel(scoreClock.secondsAtBeat(span)) : progress.toFixed(1) + ' / ' + span + ' beats'}</span></span>
+            <input aria-label="Song position" type="range" min="0" max={span} step={isFull ? 'any' : '.25'} value={progress} onChange={(event) => {
+              const beat = Number(event.target.value);
+              stopTransport(); rangeEnd.current = null; setShowComplete(beat >= span); setPlayhead(beat);
+            }} />
           </label>}
         </section>
 
         {editing && <section ref={editorRef} tabIndex={-1} className="hg-score" aria-label="Musical score editor">
+          {!!importWarnings.length && <details className="hg-details"><summary>Import notes</summary><ul>{importWarnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></details>}
           <header className="hg-score-heading"><h2>Your score</h2><button type="button" className="hg-icon" title="Download score JSON" aria-label="Download score JSON" disabled={!!invalid.length} onClick={() => download(JSON.stringify(piece, null, 2), 'application/json', `${fileStem(piece.title)}-score.json`)}><Download size={18} /></button></header>
           <div className="hg-fields hg-fields--title">
             <label>Title<input aria-label="Composition title" value={piece.title} maxLength={60} onChange={(event) => commit({ ...piece, title: event.target.value })} /></label>
-            <label>BPM<input aria-label="Composition tempo" type="number" min="40" max="240" step="1" value={piece.bpm} onChange={(event) => commit({ ...piece, bpm: Number(event.target.value) })} /></label>
+            <label>{piece.tempoMap?.length ? 'Initial BPM' : 'BPM'}<input aria-label="Composition tempo" type="number" min={isFull ? 10 : 40} max={isFull ? 400 : 240} step="any" value={piece.bpm} onChange={(event) => {
+              const bpm = Number(event.target.value);
+              commit({ ...piece, bpm, tempoMap: piece.tempoMap?.map((p) => p.beat === 0 ? { ...p, bpm } : p) });
+            }} /></label>
           </div>
           <div className="hg-voices" aria-label="Composition tracks">
-            {piece.tracks.map((track, i) => <button type="button" key={track.id} className="hg-chip" aria-pressed={track.id === activeTrack} onClick={() => { setActiveTrack(track.id); setSelectedId(notes.find((note) => note.trackId === track.id)?.id ?? ''); }}>
-              <span aria-hidden="true" style={{ color: FILAMENT_PALETTE.voices[i] }}>●</span> {track.label}
+            {piece.tracks.map((track, i) => <button type="button" key={track.id} className="hg-chip" aria-pressed={track.id === activeTrack} onClick={() => { setActiveTrack(track.id); setNotePage(0); setSelectedId(notes.find((note) => note.trackId === track.id)?.id ?? ''); }}>
+              <span aria-hidden="true" style={{ color: FILAMENT_PALETTE.voices[i % FILAMENT_PALETTE.voices.length] }}>●</span> {track.label}
             </button>)}
-            {piece.tracks.length < 3 && <button type="button" className="hg-chip" onClick={addTrack}><Plus size={15} /> Voice</button>}
+            {piece.tracks.length < (isFull ? MAX_FULL_SCORE_TRACKS : 3) && <button type="button" className="hg-chip" onClick={addTrack}><Plus size={15} /> Voice</button>}
           </div>
           <div className="hg-notes" aria-label="Editable note sequence">
-            {activeNotes.map((note) => <button type="button" className="hg-note" key={note.id} onClick={() => audition(note)} aria-pressed={selected?.id === note.id} aria-label={`Select and hear ${noteName(note.midi)} at beat ${note.startBeat + 1}`}><strong>{noteName(note.midi)}</strong><span>Beat {note.startBeat + 1}</span></button>)}
+            {visibleNotes.map((note) => <button type="button" className="hg-note" key={note.id} onClick={() => audition(note)} aria-pressed={selected?.id === note.id} aria-label={`Select and hear ${noteName(note.midi)} at beat ${note.startBeat + 1}`}><strong>{noteName(note.midi)}</strong><span>Beat {note.startBeat + 1}</span></button>)}
             {!activeNotes.length && <p>Add the first note for this voice.</p>}
           </div>
+          {activeNotes.length > NOTE_PAGE && <div className="hg-note-pages" aria-label="Notes pages">
+            <button type="button" className="hg-chip" disabled={notePage <= 0} onClick={() => setNotePage(notePage - 1)}>Previous notes</button>
+            <span>Page {notePage + 1} of {Math.ceil(activeNotes.length / NOTE_PAGE)}</span>
+            <button type="button" className="hg-chip" disabled={(notePage + 1) * NOTE_PAGE >= activeNotes.length} onClick={() => setNotePage(notePage + 1)}>Next notes</button>
+          </div>}
           <div className="hg-fields hg-fields--add">
-            <label>Pitch<select aria-label="Pitch of new note" value={addPitch} onChange={(event) => setAddPitch(Number(event.target.value))}>{MIDI_OPTIONS.map((midi) => <option key={midi} value={midi}>{noteName(midi)}</option>)}</select></label>
+            <label>Pitch<select aria-label="Pitch of new note" value={addPitch} onChange={(event) => setAddPitch(Number(event.target.value))}>{pitchOptions.map((midi) => <option key={midi} value={midi}>{noteName(midi)}</option>)}</select></label>
             <label>Beats<select aria-label="Duration of new note" value={addDuration} onChange={(event) => setAddDuration(Number(event.target.value))}>{DURATION_OPTIONS.map((duration) => <option key={duration} value={duration}>{duration}</option>)}</select></label>
-            <button type="button" className="hg-button hg-button--primary" onClick={addNote} disabled={Math.max(0, ...activeNotes.map((note) => note.startBeat + note.durationBeats)) + addDuration > MAX_COMPOSITION_BEATS}><Plus size={15} /> Add note</button>
+            <button type="button" className="hg-button hg-button--primary" onClick={addNote} disabled={Math.max(0, ...activeNotes.map((note) => note.startBeat + note.durationBeats)) + addDuration > beatLimit || notes.length >= MAX_FULL_SCORE_NOTES}><Plus size={15} /> Add note</button>
           </div>
           {selected && selected.trackId === activeTrack && <details className="hg-details">
             <summary>Edit {noteName(selected.midi)} · Beat {selected.startBeat + 1}</summary>
             <div className="hg-fields">
-              <label>Pitch<select aria-label="Selected note pitch" value={selected.midi} onChange={(event) => updateNote(selected.id, { midi: Number(event.target.value) })}>{Array.from(new Set([...MIDI_OPTIONS, selected.midi])).sort((a, b) => a - b).map((midi) => <option key={midi} value={midi}>{noteName(midi)}</option>)}</select></label>
+              <label>Pitch<select aria-label="Selected note pitch" value={selected.midi} onChange={(event) => updateNote(selected.id, { midi: Number(event.target.value) })}>{Array.from(new Set([...pitchOptions, selected.midi])).sort((a, b) => a - b).map((midi) => <option key={midi} value={midi}>{noteName(midi)}</option>)}</select></label>
               <label>Duration<select aria-label="Selected note duration" value={selected.durationBeats} onChange={(event) => updateNote(selected.id, { durationBeats: Number(event.target.value) })}>{Array.from(new Set([...DURATION_OPTIONS, selected.durationBeats])).sort((a, b) => a - b).map((duration) => <option key={duration} value={duration}>{duration}</option>)}</select></label>
             </div>
             <label className="hg-note-energy">Energy · {Math.round(selected.velocity * 100)}%<input aria-label="Selected note velocity" type="range" min="0.1" max="1" step="0.05" value={selected.velocity} onChange={(event) => updateNote(selected.id, { velocity: Number(event.target.value) })} /></label>
             <div className="hg-voices">
               <button type="button" className="hg-chip" disabled={selected.startBeat <= 0} onClick={() => updateNote(selected.id, { startBeat: Math.max(0, selected.startBeat - .5) })}>Earlier</button>
-              <button type="button" className="hg-chip" onClick={() => updateNote(selected.id, { startBeat: Math.min(MAX_COMPOSITION_BEATS - selected.durationBeats, selected.startBeat + .5) })}>Later</button>
+              <button type="button" className="hg-chip" onClick={() => updateNote(selected.id, { startBeat: Math.min(beatLimit - selected.durationBeats, selected.startBeat + .5) })}>Later</button>
               <button type="button" className="hg-icon" aria-label="Remove selected note" onClick={() => { commit({ ...piece, notes: piece.notes.filter((note) => note.id !== selected.id) }); setSelectedId(activeNotes.find((note) => note.id !== selected.id)?.id ?? ''); }}><Trash2 size={16} /></button>
             </div>
           </details>}
           {selected && !invalid.length && <details className="hg-details">
             <summary>How the score shapes the art</summary>
-            <p>{noteName(selected.midi)} sounds at {midiToHz(selected.midi).toFixed(1)} Hz. Its pitch relative to the phrase steers the strand. Duration and energy set the bundle’s thickness.</p>
+            <p>{noteName(selected.midi)} is encoded at {midiToHz(selected.midi).toFixed(1)} Hz. {artMode === 'filament'
+              ? 'Pitch relative to the phrase steers the strand; duration and energy affect its thickness.'
+              : 'Pitch, onset, duration and energy feed the chosen mathematical view; a style change does not change the score.'}</p>
             {!!noteMotion?.couplings.length && <p>When the voices overlap, their interval determines how strongly the counterline bends toward the melody.</p>}
           </details>}
           {saveError && <p className="hg-status" role="status">Browser storage is unavailable. Download your score to keep it.</p>}

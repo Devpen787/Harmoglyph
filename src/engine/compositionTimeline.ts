@@ -1,5 +1,8 @@
+import { createCompositionTimebase } from './scoreTiming.ts';
+export { createCompositionTimebase } from './scoreTiming.ts';
 import {
   sortedNotes,
+  noteAsSynthStep,
   totalBeats,
   validateComposition,
   type MusicalComposition,
@@ -11,6 +14,7 @@ export interface TimedCompositionNote {
   id: string;
   note: CompositionNote;
   startBeat: number;
+  endBeat: number;
   startOffsetSeconds: number;
   durationSeconds: number;
 }
@@ -30,16 +34,49 @@ export function planCompositionTimeline(
     throw new RangeError('Invalid timeline start beat.');
   }
 
-  const secondsPerBeat = 60 / composition.bpm;
-  return sortedNotes(composition)
-    .filter((note) => note.startBeat >= fromBeat - 1e-9)
-    .map((note) => ({
-      id: note.id,
-      note,
-      startBeat: note.startBeat,
-      startOffsetSeconds: (note.startBeat - fromBeat) * secondsPerBeat,
-      durationSeconds: note.durationBeats * secondsPerBeat,
-    }));
+  return buildRange(composition, fromBeat, totalBeats(composition), false);
+}
+
+/** Preserve every overlapping event, clipped to the requested half-open score range. */
+export function planCompositionRange(
+  score: MusicalComposition,
+  fromBeat = 0,
+  toBeat = totalBeats(score),
+): TimedCompositionNote[] {
+  const errors = validateComposition(score);
+  if (errors.length) throw new Error('Invalid composition: ' + errors.join('; '));
+  if (!Number.isFinite(fromBeat) || !Number.isFinite(toBeat) || fromBeat < 0 ||
+      toBeat < fromBeat || toBeat > totalBeats(score)) throw new RangeError('Invalid timeline range.');
+  return buildRange(score, fromBeat, toBeat, true);
+}
+
+function buildRange(score: MusicalComposition, fromBeat: number, toBeat: number, preserveTails: boolean): TimedCompositionNote[] {
+  if (fromBeat === toBeat) return [];
+  const clock = createCompositionTimebase(score);
+  const origin = clock.secondsAtBeat(fromBeat);
+  const events: TimedCompositionNote[] = [];
+  for (const note of sortedNotes(score)) {
+    if (note.startBeat >= toBeat) break;
+    if (!preserveTails && note.startBeat < fromBeat - 1e-9) continue;
+    const startBeat = Math.max(fromBeat, note.startBeat);
+    const endBeat = Math.min(toBeat, note.startBeat + note.durationBeats);
+    if (endBeat <= startBeat) continue;
+    const start = clock.secondsAtBeat(startBeat);
+    events.push({ id: note.id, note, startBeat, endBeat, startOffsetSeconds: start - origin,
+      durationSeconds: clock.secondsAtBeat(endBeat) - start });
+  }
+  return events;
+}
+
+/** Map the actually scheduled duration (including tempo changes and passage clipping). */
+export function timedNoteAsSynthStep(event: Pick<TimedCompositionNote, 'note' | 'durationSeconds'>) {
+  return noteAsSynthStep(event.note, 60 * event.note.durationBeats / event.durationSeconds);
+}
+
+export function scoreNoteAsSynthStep(score: MusicalComposition, note: CompositionNote) {
+  const clock = createCompositionTimebase(score);
+  return timedNoteAsSynthStep({ note, durationSeconds: clock.secondsAtBeat(note.startBeat + note.durationBeats) -
+    clock.secondsAtBeat(note.startBeat) });
 }
 
 /**

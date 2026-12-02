@@ -1,4 +1,5 @@
-import { cloneComposition, COMPOSITION_PRESETS, makeTrackNotes, validateComposition, type MusicalComposition } from './composition';
+import { cloneComposition, COMPOSITION_PRESETS, MAX_FULL_SCORE_NOTES, makeTrackNotes, validateComposition, type MusicalComposition } from './composition';
+import { parseStudioOriginal, type StudioOriginal } from './studioOriginals';
 
 const [firstMark, glassGarden, ascendingLight, pulseStudy, leapDialogue] = COMPOSITION_PRESETS;
 
@@ -26,7 +27,9 @@ export const EXHIBIT_PIECES: Array<{ score: MusicalComposition; caption: string 
   { score: pulseStudy, caption: 'A steady pulse broken by sudden leaps.' },
 ];
 
-export interface SavedPiece { key: string; score: MusicalComposition }
+export type SavedStudio = Pick<StudioOriginal, 'artwork' | 'camera' | 'seed' | 'sourceLinks'>;
+export interface SavedPiece { key: string; score: MusicalComposition; studio?: SavedStudio }
+export const studioState = ({ artwork, camera, seed, sourceLinks }: StudioOriginal): SavedStudio => ({ artwork, camera, seed, sourceLinks });
 export interface PieceLibrary { activeKey: string | null; pieces: SavedPiece[] }
 export const PIECE_LIBRARY_KEY = 'harmoglyph-piece-library-v1';
 const LEGACY_DRAFT_KEY = 'harmoglyph-composition-v1';
@@ -36,7 +39,7 @@ export function parseScore(value: unknown): MusicalComposition | null {
   const score = value as MusicalComposition;
   if (typeof score.id !== 'string' || typeof score.title !== 'string' || !Number.isInteger(score.referenceMidi) ||
       score.referenceMidi < 36 || score.referenceMidi > 96 || !Array.isArray(score.tracks) || !Array.isArray(score.notes) ||
-      score.notes.length > 512 || score.tracks.some((track) => !track || typeof track.id !== 'string' || typeof track.label !== 'string') ||
+      score.notes.length > (score.format === 'full-song' ? MAX_FULL_SCORE_NOTES : 512) || score.tracks.some((track) => !track || typeof track.id !== 'string' || typeof track.label !== 'string') ||
       score.notes.some((note) => !note || typeof note.id !== 'string' || typeof note.trackId !== 'string')) return null;
   return validateComposition(score).length ? null : score;
 }
@@ -53,6 +56,12 @@ export function recoverPieceLibrary(): PieceLibrary {
           const score = parseScore(entry.score);
           if (!score) return [];
           used.add(entry.key);
+          if (entry.studio) {
+            try {
+              const original = parseStudioOriginal({ kind: 'harmoglyph-studio-original', version: 1, rendererVersion: 'harmoglyph-studio-1', score, artwork: entry.studio.artwork, camera: entry.studio.camera, seed: entry.studio.seed, sourceLinks: entry.studio.sourceLinks });
+              return [{ key: entry.key, score, studio: studioState(original) }];
+            } catch { /* A style record never invalidates its otherwise readable score. */ }
+          }
           return [{ key: entry.key, score }];
         });
         const activeKey = 'activeKey' in data && typeof data.activeKey === 'string' && used.has(data.activeKey) ? data.activeKey : pieces[0]?.key ?? null;

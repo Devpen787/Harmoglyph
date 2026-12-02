@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
 import { ArrowUpRight, Download, Plus, X } from 'lucide-react';
-import { EXHIBIT_PIECES, parseScore, type SavedPiece } from '../engine/pieceLibrary';
+import { EXHIBIT_PIECES, studioState, type SavedPiece, type SavedStudio } from '../engine/pieceLibrary';
 import type { MusicalComposition } from '../engine/composition';
+import { importScore } from '../engine/scoreImport';
+import { parseStudioOriginal } from '../engine/studioOriginals';
 
 interface Props {
   pieces: SavedPiece[];
@@ -9,7 +11,7 @@ interface Props {
   onClose: () => void;
   onBrowse: (score: MusicalComposition) => void;
   onOpen: (entry: SavedPiece) => void;
-  onCreate: (score?: MusicalComposition) => void;
+  onCreate: (score?: MusicalComposition, studio?: SavedStudio, warnings?: string[]) => void;
 }
 
 export function PieceLibraryDialog({ pieces, activeKey, onClose, onBrowse, onOpen, onCreate }: Props) {
@@ -19,12 +21,16 @@ export function PieceLibraryDialog({ pieces, activeKey, onClose, onBrowse, onOpe
   const readScore = async (file: File) => {
     setError('');
     try {
-      if (file.size > 500_000) throw new Error('File is too large');
-      const score = parseScore(JSON.parse(await file.text()));
-      if (!score) throw new Error('Invalid score');
-      onCreate(score);
-    } catch {
-      setError('Could not open that score. Choose a Harmoglyph score JSON file under 500 KB.');
+      if (/\.json$/i.test(file.name) || file.type === 'application/json') {
+        if (file.size > 2_000_000) throw new Error('Choose a Harmoglyph original under 2 MB.');
+        const original = parseStudioOriginal(await file.text());
+        onCreate(original.score, studioState(original));
+      } else {
+        const imported = await importScore(file);
+        onCreate(imported.score, undefined, imported.warnings);
+      }
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not open that file.');
     }
   };
 
@@ -42,8 +48,8 @@ export function PieceLibraryDialog({ pieces, activeKey, onClose, onBrowse, onOpe
           <span>{entry.score.title}</span><span>{entry.key === activeKey ? 'Continue' : 'Open'} <ArrowUpRight size={14} /></span>
         </button>
       </li>)}</ul> : <p className="hg-library-hint">Pieces are saved in this browser.</p>}
-      <button type="button" className="hg-import" onClick={() => fileInput.current?.click()}><Download size={15} /> Import score JSON</button>
-      <input type="file" ref={fileInput} accept="application/json,.json" hidden onChange={(event) => {
+      <button type="button" className="hg-import" onClick={() => fileInput.current?.click()}><Download size={15} /> Import MIDI, MusicXML or JSON</button>
+      <input type="file" ref={fileInput} aria-label="Choose score or original file" accept=".mid,.midi,.musicxml,.mxl,.xml,.json,audio/midi,application/xml,application/json" hidden onChange={(event) => {
         const file = event.target.files?.[0];
         event.target.value = '';
         if (file) void readScore(file);

@@ -1,4 +1,5 @@
 import type { EvaluatedRowStep, SheetRawGrid, SynthVoiceId } from '../types/chimera.ts';
+import { scoreTempoErrors, type ScoreTempoPoint } from './scoreTiming.ts';
 
 /** One canonical score feeds the sound, artwork, inspector and spreadsheet projection. */
 export interface CompositionNote {
@@ -20,6 +21,10 @@ export interface MusicalComposition {
   id: string;
   title: string;
   bpm: number;
+  /** Omitted for legacy sketches; enables precise source ticks and full-song bounds. */
+  format?: 'full-song';
+  tempoMap?: ScoreTempoPoint[];
+  lengthBeats?: number;
   beatsPerBar: number;
   tuning: '12tet';
   referenceMidi: number;
@@ -43,6 +48,9 @@ export interface GeometryMark {
 
 export const PHRASE_COLORS = ['#f5a7ba', '#a99bff', '#74e5dc', '#ffc77d', '#9bc6ff', '#e2a4f5'];
 export const MAX_COMPOSITION_BEATS = 24; // Maps to the existing A1:F48 eighth-note grid.
+export const MAX_FULL_SCORE_BEATS = 1536;
+export const MAX_FULL_SCORE_NOTES = 4096;
+export const MAX_FULL_SCORE_TRACKS = 16;
 const SYNTH_VOICES: SynthVoiceId[] = ['music-box', 'celestial-chime', 'haunted-organ', 'analog-pluck'];
 
 const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
@@ -58,10 +66,9 @@ export function noteName(midi: number): string {
 }
 
 export function totalBeats(composition: MusicalComposition): number {
-  return Math.max(
-    composition.beatsPerBar,
-    Math.ceil(Math.max(0, ...composition.notes.map((n) => n.startBeat + n.durationBeats)) / composition.beatsPerBar) * composition.beatsPerBar,
-  );
+  const lastEnd = composition.notes.reduce((max, n) => Math.max(max, n.startBeat + n.durationBeats), 0);
+  if (composition.format === 'full-song') return Math.max(lastEnd, composition.lengthBeats ?? 0);
+  return Math.max(composition.beatsPerBar, Math.ceil(lastEnd / composition.beatsPerBar) * composition.beatsPerBar);
 }
 
 export function sortedNotes(composition: MusicalComposition): CompositionNote[] {
@@ -70,25 +77,38 @@ export function sortedNotes(composition: MusicalComposition): CompositionNote[] 
 
 export function validateComposition(composition: MusicalComposition): string[] {
   const errors: string[] = [];
+  const full = composition.format === 'full-song';
+  const limit = full ? MAX_FULL_SCORE_BEATS : MAX_COMPOSITION_BEATS;
+  const maxTracks = full ? MAX_FULL_SCORE_TRACKS : 3;
+  if (composition.format !== undefined && !full) errors.push('Unknown score format.');
   if (composition.tuning !== '12tet') errors.push('Only 12-tone equal temperament is supported in the song composer.');
-  if (!Number.isFinite(composition.bpm) || composition.bpm < 40 || composition.bpm > 240) errors.push('Tempo must be 40–240 BPM.');
   if (!Number.isInteger(composition.beatsPerBar) || composition.beatsPerBar < 1 || composition.beatsPerBar > 12) errors.push('Invalid meter.');
-  if (!composition.title.trim()) errors.push('Give the composition a title.');
-  if (!composition.tracks.length || composition.tracks.length > 3) errors.push('A composition needs one to three tracks.');
-  if (new Set(composition.tracks.map((track) => track.id)).size !== composition.tracks.length) errors.push('Track IDs must be unique.');
-  if (composition.tracks.some((track) => !SYNTH_VOICES.includes(track.voice))) errors.push('Unknown synthesizer voice.');
+  if (typeof composition.title !== 'string' || !composition.title.trim()) errors.push('Give the composition a title.');
+  if (!Array.isArray(composition.tracks) || !Array.isArray(composition.notes)) return [...errors, 'Invalid tracks or notes.'];
+  if (composition.tracks.length > maxTracks || composition.tracks.length === 0) errors.push(`A composition needs one to ${maxTracks} tracks.`);
+  if (composition.notes.length > MAX_FULL_SCORE_NOTES) return [...errors, `A composition supports at most ${MAX_FULL_SCORE_NOTES} notes.`];
+  if (composition.tracks.some((track) => !track || typeof track.id !== 'string' || !track.id ||
+      typeof track.label !== 'string' || !SYNTH_VOICES.includes(track.voice))) return [...errors, 'Invalid track ID, label or synthesizer voice.'];
+  const trackIds = new Set(composition.tracks.map((track) => track.id));
+  if (trackIds.size !== composition.tracks.length) errors.push('Track IDs must be unique.');
   if (composition.notes.length === 0) errors.push('Add at least one note.');
-  if (totalBeats(composition) > MAX_COMPOSITION_BEATS) errors.push(`The present composer supports up to ${MAX_COMPOSITION_BEATS} beats.`);
   const ids = new Set<string>();
   for (const note of composition.notes) {
+    if (!note || typeof note.id !== 'string' || !note.id) return [...errors, 'Invalid note ID.'];
     if (ids.has(note.id)) errors.push(`Duplicate note ID ${note.id}.`);
     ids.add(note.id);
-    if (!composition.tracks.some((t) => t.id === note.trackId)) errors.push(`Unknown track ${note.trackId}.`);
-    if (!Number.isInteger(note.midi) || note.midi < 36 || note.midi > 96) errors.push(`Invalid MIDI pitch for ${note.id}.`);
-    if (!Number.isFinite(note.startBeat) || note.startBeat < 0 || note.startBeat * 2 !== Math.round(note.startBeat * 2)) errors.push(`Invalid onset for ${note.id}.`);
-    if (!Number.isFinite(note.durationBeats) || note.durationBeats < 0.5 || note.durationBeats * 2 !== Math.round(note.durationBeats * 2)) errors.push(`Invalid duration for ${note.id}.`);
+    if (!trackIds.has(note.trackId)) errors.push(`Unknown track ${note.trackId}.`);
+    if (!Number.isInteger(note.midi) || note.midi < (full ? 0 : 36) || note.midi > (full ? 127 : 96)) errors.push(`Invalid MIDI pitch for ${note.id}.`);
+    if (!Number.isFinite(note.startBeat) || note.startBeat < 0 || (!full && note.startBeat * 2 !== Math.round(note.startBeat * 2))) errors.push(`Invalid onset for ${note.id}.`);
+    if (!Number.isFinite(note.durationBeats) || note.durationBeats <= 0 || (!full && (note.durationBeats < .5 || note.durationBeats * 2 !== Math.round(note.durationBeats * 2)))) errors.push(`Invalid duration for ${note.id}.`);
     if (!Number.isFinite(note.velocity) || note.velocity < 0 || note.velocity > 1) errors.push(`Invalid velocity for ${note.id}.`);
+    if (errors.length >= 20) return [...errors, 'Additional validation errors omitted.'];
   }
+  if (composition.lengthBeats !== undefined && (!full || !Number.isFinite(composition.lengthBeats) || composition.lengthBeats <= 0 ||
+      composition.notes.some((note) => note.startBeat + note.durationBeats > composition.lengthBeats! + 1e-9))) errors.push('Invalid declared score length.');
+  const endBeat = totalBeats(composition);
+  if (endBeat > limit) errors.push(`The present composer supports up to ${limit} beats in this score format.`);
+  errors.push(...scoreTempoErrors(composition, endBeat));
   return errors;
 }
 
@@ -131,10 +151,13 @@ export function noteAsSynthStep(note: CompositionNote, bpm: number): EvaluatedRo
 
 /** The old spreadsheet has one timbre and one row per eighth beat. Never silently drop counterpoint or voices. */
 export function canProjectToSpreadsheet(composition: MusicalComposition): boolean {
-  if (validateComposition(composition).length) return false;
+  if (validateComposition(composition).length || totalBeats(composition) > MAX_COMPOSITION_BEATS ||
+      composition.tempoMap?.some((point) => point.bpm !== composition.bpm)) return false;
   const notes = sortedNotes(composition);
   if (new Set(notes.map((note) => note.trackId)).size > 1) return false;
-  return notes.every((n, i) => i === 0 || n.startBeat >= notes[i - 1].startBeat + notes[i - 1].durationBeats);
+  return notes.every((n, i) => n.startBeat * 2 === Math.round(n.startBeat * 2) &&
+    n.durationBeats * 2 === Math.round(n.durationBeats * 2) &&
+    (i === 0 || n.startBeat >= notes[i - 1].startBeat + notes[i - 1].durationBeats));
 }
 
 export function projectToSpreadsheet(composition: MusicalComposition): { grid: SheetRawGrid; rowCount: number } {
@@ -206,6 +229,7 @@ export const COMPOSITION_PRESETS: MusicalComposition[] = [
 
 export const cloneComposition = (composition: MusicalComposition): MusicalComposition => ({
   ...composition,
+  ...(composition.tempoMap ? { tempoMap: composition.tempoMap.map((point) => ({ ...point })) } : {}),
   tracks: composition.tracks.map((track) => ({ ...track })),
   notes: composition.notes.map((note) => ({ ...note })),
 });

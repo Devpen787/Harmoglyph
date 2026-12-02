@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { COMPOSITION_PRESETS, cloneComposition, sortedNotes, totalBeats } from './composition.ts';
-import { beatAtAudioTime, classifyScheduledEvents, CompositionLookaheadCursor, planCompositionTimeline } from './compositionTimeline.ts';
+import { canProjectToSpreadsheet, COMPOSITION_PRESETS, cloneComposition, sortedNotes, totalBeats } from './composition.ts';
+import { createCompositionTimebase, planCompositionRange, beatAtAudioTime, classifyScheduledEvents, CompositionLookaheadCursor, planCompositionTimeline } from './compositionTimeline.ts';
 
 const preset = (id: string) => cloneComposition(COMPOSITION_PRESETS.find((p) => p.id === id)!);
 
@@ -198,4 +198,66 @@ test('invalid tempo, timeline position and nonfinite timing fail closed', () => 
   assert.throws(() => planCompositionTimeline(preset('glass-garden'), -1), /Invalid timeline/);
   assert.throws(() => beatAtAudioTime(120, 0, Number.NaN, 1, 4), /Invalid timeline/);
   assert.throws(() => new CompositionLookaheadCursor([]).pull(0, -1), /Invalid look-ahead/);
+});
+
+test('full-song tempo crossings, overlap clipping, and trailing rests share the same exact clock', () => {
+  const score = preset('leap-dialogue');
+  score.format = 'full-song';
+  score.bpm = 120;
+  score.tempoMap = [{ beat: 0, bpm: 120 }, { beat: 2, bpm: 60 }];
+  score.lengthBeats = 182;
+  assert.equal(totalBeats(score), 182);
+  const time = createCompositionTimebase(score);
+  assert.equal(time.secondsAtBeat(182), 181);
+  assert.equal(time.secondsAtBeat(3), 2);
+  assert.equal(time.beatAtSeconds(2), 3);
+  assert.equal(time.beatAtAudioTime(1.5, 20, 20.75, 8), 2.5);
+  for (const beat of [0, .123, 2, 2.125, 110, 182]) {
+    assert.ok(Math.abs(time.beatAtSeconds(time.secondsAtBeat(beat)) - beat) < 1e-9);
+  }
+  const events = planCompositionRange(score, 1.5, 2.5);
+  assert.deepEqual(events.map(e => [e.id, e.startBeat, e.endBeat, e.startOffsetSeconds, e.durationSeconds]), [
+    ['counter-1', 1.5, 2, 0, .25],
+    ['lead-2', 1.5, 2, 0, .25],
+    ['counter-2', 2, 2.5, .25, .5],
+    ['lead-3', 2, 2.5, .25, .5],
+  ]);
+  assert.deepEqual(planCompositionRange(score, 182, 182), []);
+  assert.throws(() => planCompositionRange(score, 8, 7), /range/);
+});
+
+test('full-song cap, precise onsets and lossless spreadsheet guard', () => {
+  const score = preset('first-mark');
+  score.format = 'full-song';
+  score.notes[0].startBeat = .123;
+  score.notes[0].durationBeats = .456;
+  assert.doesNotThrow(() => planCompositionRange(score));
+  assert.equal(canProjectToSpreadsheet(score), false);
+  score.lengthBeats = 1537;
+  assert.throws(() => planCompositionRange(score), /1536/);
+  score.lengthBeats = 8;
+  score.tempoMap = [{ beat: 3, bpm: 80 }, { beat: 3, bpm: 90 }];
+  assert.throws(() => planCompositionRange(score), /strictly ordered/);
+});
+
+test('four distinct voices retain all source events across a three-minute scored fixture', () => {
+  const score = preset('first-mark');
+  score.format = 'full-song';
+  score.bpm = 120;
+  score.tracks = Array.from({ length: 4 }, (_, i) => ({ id: `voice-${i}`, label: `Voice ${i}`, voice: 'music-box' }));
+  score.notes = Array.from({ length: 1440 }, (_, i) => ({
+    id: `note-${i}`, trackId: `voice-${i % 4}`, startBeat: Math.floor(i / 4),
+    durationBeats: 1, midi: 45 + (i % 43), velocity: .6,
+  }));
+  const planned = planCompositionRange(score);
+  assert.equal(totalBeats(score), 360);
+  assert.equal(createCompositionTimebase(score).secondsAtBeat(totalBeats(score)), 180);
+  assert.equal(planned.length, 1440);
+  assert.equal(new Set(planned.map(({ id }) => id)).size, 1440);
+  assert.ok(planned.slice(0, 4).every((event) => event.startOffsetSeconds === 0));
+  assert.ok(planned.slice(-4).every((event) => event.startOffsetSeconds + event.durationSeconds === 180));
+  const latePassage = planCompositionRange(score, 359.25, 359.75);
+  assert.equal(latePassage.length, 4);
+  assert.ok(latePassage.every(({ startOffsetSeconds, durationSeconds, endBeat }) =>
+    startOffsetSeconds === 0 && durationSeconds === .25 && endBeat === 359.75));
 });
