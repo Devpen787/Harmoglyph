@@ -12,7 +12,9 @@ import { buildFilamentLayer, FILAMENT_PALETTE, type FilamentLayer } from '../eng
 import { LEAP_DIALOGUE_ANCHOR_BEATS } from '../engine/scoreSculpture';
 import { ScoreSculptureView } from './ScoreSculptureView';
 import { CalculusArtwork, CalculusSurfaceView } from './CalculusArtwork';
-import { CALCULUS_FRAMES, MATH_LANGUAGES, calculusSvg, type CalculusFrameId, type FlowMode } from '../engine/graphicalCalculus';
+import { CALCULUS_FRAMES, MATH_LANGUAGES, calculusSvg, frameWindow, type CalculusFrameId, type FlowMode } from '../engine/graphicalCalculus';
+import { sceneSvg } from '../engine/mathScenes';
+import { MathSceneArtwork, MathSceneSpace } from './MathSceneViews';
 import { PieceLibraryDialog } from './PieceLibraryDialog';
 import { EXHIBIT_PIECES, PIECE_LIBRARY_KEY, makeNewPiece, recoverPieceLibrary, type SavedPiece } from '../engine/pieceLibrary';
 import './CompositionJourneyView.css';
@@ -71,7 +73,7 @@ export function CompositionJourneyView() {
   const [addPitch, setAddPitch] = useState(67);
   const [addDuration, setAddDuration] = useState(1);
   const [sculpture, setSculpture] = useState(false);
-  const [look, setLook] = useState<'filament' | 'calculus'>('filament');
+  const [look, setLook] = useState<'filament' | 'curves' | 'calculus' | 'dynamics' | 'structures'>('filament');
   const [calcFrame, setCalcFrame] = useState<CalculusFrameId>('square');
   const [calcFlow, setCalcFlow] = useState<FlowMode>('gradient');
   const [motionPaused, setMotionPaused] = useState(false);
@@ -109,7 +111,9 @@ export function CompositionJourneyView() {
   const segments = useMemo(() => editing ? frame?.tracks.flatMap(ribbonSegments) ?? [] : [], [editing, frame]);
   const ambient = !editing && showComplete && !motionPaused && !libraryOpen;
   const calculus = look === 'calculus';
-  const viewName = sculpture ? 'Artwork' : calculus ? '3D surface' : 'Sculpture';
+  const filament = look === 'filament';
+  const mathScene = look === 'curves' || look === 'dynamics' || look === 'structures' ? look : null;
+  const viewName = sculpture ? 'Artwork' : calculus ? '3D surface' : mathScene ? '3D view' : 'Sculpture';
   const [viewLeft, , viewWidth] = viewBox.split(' ').map(Number);
   const voiceIndex = useMemo(() => new Map(piece.tracks.map((track, index) => [track.id, index])), [piece.tracks]);
 
@@ -276,6 +280,10 @@ export function CompositionJourneyView() {
   };
 
   const saveArtwork = () => {
+    if (mathScene) {
+      download(sceneSvg(mathScene, piece, span, frameWindow(calcFrame), calcFrame === 'circle'), 'image/svg+xml;charset=utf-8', `${fileStem(piece.title)}-${mathScene}-${calcFrame}.svg`);
+      return;
+    }
     if (calculus) {
       download(calculusSvg(piece, span, { frame: calcFrame, flow: calcFlow }), 'image/svg+xml;charset=utf-8', `${fileStem(piece.title)}-calculus-${calcFrame}.svg`);
       return;
@@ -320,7 +328,8 @@ export function CompositionJourneyView() {
 
           <div className={`hg-artboard${sculpture ? ' hg-artboard--sculpture' : ''}`}>
             {!sculpture && calculus && !invalid.length && <CalculusArtwork score={piece} beat={progress} frame={calcFrame} flow={calcFlow} label={`Graphical Calculus artwork for ${piece.title}`} />}
-            {!sculpture && !calculus && <svg ref={svgRef} viewBox={viewBox} role={editing ? 'group' : 'img'} aria-label={`Score-generated artwork for ${piece.title}`} className={`hg-artwork${ambient ? ' hg-artwork--floating' : ''}`}>
+            {!sculpture && mathScene && !invalid.length && <MathSceneArtwork language={mathScene} score={piece} beat={progress} frame={calcFrame} label={`${look} artwork for ${piece.title}`} />}
+            {!sculpture && filament && <svg ref={svgRef} viewBox={viewBox} role={editing ? 'group' : 'img'} aria-label={`Score-generated artwork for ${piece.title}`} className={`hg-artwork${ambient ? ' hg-artwork--floating' : ''}`}>
               <defs>
                 <radialGradient id="hg-light"><stop stopColor="#fff7dd" /><stop offset=".2" stopColor="#ffe4aa" stopOpacity=".78" /><stop offset="1" stopColor="#f3a351" stopOpacity="0" /></radialGradient>
                 <filter id="hg-halo" x="-30%" y="-55%" width="160%" height="210%"><feGaussianBlur stdDeviation="6" /></filter>
@@ -335,7 +344,7 @@ export function CompositionJourneyView() {
                 {layer.strands.map((strand) => <path key={strand.key} d={strand.d} fill="none" stroke={`url(#hg-voice-${voiceIndex.get(strand.trackId)})`} strokeOpacity={strand.kind === 'rest' ? strand.opacity * .56 : Math.min(.94, strand.opacity * 1.54)} strokeWidth={strand.width * (strand.kind === 'note' ? 1.12 : .87)} strokeLinecap="round" strokeDasharray={strand.kind === 'rest' ? '0.4 2.2' : undefined} />)}
                 {layer.cores.map((core) => <path key={core.key} d={core.d} fill="none" stroke={FILAMENT_PALETTE.bone} strokeOpacity=".50" strokeWidth=".55" />)}
               </g>}
-              {!calculus && ambient && completeFrame?.tracks.map((track, index) => {
+              {filament && ambient && completeFrame?.tracks.map((track, index) => {
                 const path = track.samples.filter((_, sampleIndex) => sampleIndex % 4 === 0).map((sample) => `${sample.x},${sample.y}`).join(' L');
                 return path && <circle key={track.trackId} className="hg-ambient-light" data-transient="" aria-hidden="true" r={15 - index * 2} fill="url(#hg-light)">
                   <animateMotion path={`M${path}`} dur={`${span * 120 / piece.bpm}s`} repeatCount="indefinite" />
@@ -353,7 +362,8 @@ export function CompositionJourneyView() {
               })}
             </svg>}
             {sculpture && calculus && <CalculusSurfaceView score={piece} beat={progress} label={`3D height surface of ${piece.title}, the same field as the colour map. Drag to rotate.`} />}
-            {sculpture && !calculus && <ScoreSculptureView composition={piece} depth="separated" anchorBeats={editing && piece.id === 'leap-dialogue' ? LEAP_DIALOGUE_ANCHOR_BEATS : NO_ANCHORS} />}
+            {sculpture && mathScene && <MathSceneSpace language={mathScene} score={piece} beat={progress} label={`3D view of the ${look} artwork for ${piece.title}. Drag to rotate.`} />}
+            {sculpture && filament && <ScoreSculptureView composition={piece} depth="separated" anchorBeats={editing && piece.id === 'leap-dialogue' ? LEAP_DIALOGUE_ANCHOR_BEATS : NO_ANCHORS} />}
             {editing && !notes.length && <p className="hg-artboard-message">Add a note to begin.</p>}
           </div>
 
@@ -370,27 +380,21 @@ export function CompositionJourneyView() {
             {editing && !sculpture && showComplete && <button type="button" className="hg-button" disabled={!!invalid.length || !notes.length} onClick={saveArtwork}><Download size={17} /> Export SVG</button>}
           </div>
           <div className="hg-languages" role="group" aria-label="Math language">
-            {MATH_LANGUAGES.map((lang) => {
-              const usable = lang.id === 'curves' || lang.id === 'calculus';
-              return <button key={lang.id} type="button" className="hg-chip" title={lang.note} disabled={!usable}
-                aria-pressed={usable && (lang.id === 'calculus') === calculus}
-                onClick={() => setLook(lang.id === 'calculus' ? 'calculus' : 'filament')}>
-                {lang.id === 'curves' ? 'Filament' : lang.label}{usable ? '' : ' · soon'}
-              </button>;
-            })}
+            <button type="button" className="hg-chip" aria-pressed={filament} onClick={() => setLook('filament')}>Filament</button>
+            {MATH_LANGUAGES.map((lang) => <button key={lang.id} type="button" className="hg-chip" title={lang.note} aria-pressed={look === lang.id} onClick={() => setLook(lang.id)}>{lang.label}</button>)}
           </div>
-          {calculus && <details className="hg-details hg-calculus-settings">
+          {!filament && <details className="hg-details hg-calculus-settings">
             <summary>Frame and flow</summary>
             <div className="hg-voices" role="group" aria-label="Frame">
               {(Object.keys(CALCULUS_FRAMES) as CalculusFrameId[]).map((id) => <button key={id} type="button" className="hg-chip" aria-pressed={calcFrame === id} onClick={() => setCalcFrame(id)}>{CALCULUS_FRAMES[id].label}</button>)}
             </div>
-            <div className="hg-voices" role="group" aria-label="Flow">
+            {calculus && <div className="hg-voices" role="group" aria-label="Flow">
               {([['gradient', 'Flow uphill'], ['rotated', 'Flow along contours'], ['off', 'No flow']] as Array<[FlowMode, string]>).map(([id, text]) => <button key={id} type="button" className="hg-chip" aria-pressed={calcFlow === id} onClick={() => setCalcFlow(id)}>{text}</button>)}
-            </div>
-            <p>Each note adds a bump where its pitch class and register sit, growing while it sounds. The colour, contour lines, flow and 3D surface all read the same field.</p>
+            </div>}
+            <p>{calculus ? 'Each note adds a bump where its pitch class and register sit, growing while it sounds. The colour, contour lines, flow and 3D surface all read the same field.' : MATH_LANGUAGES.find((l) => l.id === look)?.note}</p>
           </details>}
           {audioError && <p className="hg-status" role="status">{audioError}</p>}
-          {!editing && !sculpture && !calculus && showComplete && <button type="button" className="hg-motion-control" onClick={() => setMotionPaused(!motionPaused)}>{motionPaused ? 'Resume visual motion' : 'Pause visual motion'}</button>}
+          {!editing && !sculpture && filament && showComplete && <button type="button" className="hg-motion-control" onClick={() => setMotionPaused(!motionPaused)}>{motionPaused ? 'Resume visual motion' : 'Pause visual motion'}</button>}
           {editing && <label className="hg-scrubber">
             <span>Position <span>{progress.toFixed(1)} / {span} beats</span></span>
             <input aria-label="Song position" type="range" min="0" max={span} step=".25" value={progress} onChange={(event) => { stopTransport(); setShowComplete(false); setPlayhead(Number(event.target.value)); }} />

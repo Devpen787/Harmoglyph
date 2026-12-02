@@ -45,12 +45,12 @@ export const CALCULUS_FRAMES: Record<CalculusFrameId, { id: CalculusFrameId; lab
   circle: { id: 'circle', label: 'Circle' },
 };
 
-export type MathLanguageStatus = 'implemented' | 'existing-filament-only' | 'pending';
+export type MathLanguageStatus = 'implemented' | 'pending';
 export const MATH_LANGUAGES: Array<{ id: 'curves' | 'calculus' | 'dynamics' | 'structures'; label: string; status: MathLanguageStatus; note: string }> = [
-  { id: 'curves', label: 'Curves', status: 'existing-filament-only', note: 'The existing Filament artwork. Score-driven 12-TET harmonic curves are not built yet.' },
+  { id: 'curves', label: 'Curves', status: 'implemented', note: 'Each note draws a Lissajous curve whose frequency ratio is the actual 12-tone equal-tempered ratio to the reference pitch (a fifth is 1.4983, not 3/2).' },
   { id: 'calculus', label: 'Graphical Calculus', status: 'implemented', note: 'Scalar field, gradient colour map, level sets, flow and 3D surface.' },
-  { id: 'dynamics', label: 'Dynamics', status: 'pending', note: 'Bounded score-driven Aizawa system. Pending.' },
-  { id: 'structures', label: 'Structures', status: 'pending', note: 'Motif weaving with recurrence and transposed variations. Pending.' },
+  { id: 'dynamics', label: 'Dynamics', status: 'implemented', note: 'A bounded Aizawa attractor pulled toward each sounding note. The sound is unchanged.' },
+  { id: 'structures', label: 'Structures', status: 'implemented', note: 'Notes spiral outward in time; repeated intervals are linked, transpositions dashed.' },
 ];
 
 const CELL = 1e-9;

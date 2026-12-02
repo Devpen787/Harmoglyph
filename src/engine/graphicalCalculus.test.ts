@@ -97,11 +97,9 @@ test('seek and replay are pure: the same beat gives identical output in any orde
   assert.equal(calculusSvg(leap, 4.5, { frame: 'square' }), calculusSvg(leap, 4.5, { frame: 'square' }));
 });
 
-test('same score and timing across modes: the registry shares one timeline and marks pending engines', () => {
+test('same score and timing across modes: the registry lists four implemented languages on one timeline', () => {
   assert.deepEqual(MATH_LANGUAGES.map((m) => m.id), ['curves', 'calculus', 'dynamics', 'structures']);
-  assert.equal(MATH_LANGUAGES.find((m) => m.id === 'calculus')!.status, 'implemented');
-  assert.equal(MATH_LANGUAGES.find((m) => m.id === 'curves')!.status, 'existing-filament-only');
-  for (const id of ['dynamics', 'structures']) assert.equal(MATH_LANGUAGES.find((m) => m.id === id)!.status, 'pending');
+  assert.ok(MATH_LANGUAGES.every((m) => m.status === 'implemented'));
   // calculus uses the score and beat only; its note set is exactly planCompositionTimeline's for beat 0
   const planned = planCompositionTimeline(leap, 0).map((e) => e.id).sort();
   assert.deepEqual(calculusFieldAt(leap, 8).noteIds.slice().sort(), planned);

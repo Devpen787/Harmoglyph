@@ -105,8 +105,17 @@ Tick each item after recording its revision and evidence here or in the existing
 - [x] Browser evidence (production build, 1280×800 and 390×844): live accumulation during playback (beat 0.07→8, sounded notes 2→12 at the audio clock rate), four frames (aspect 1:1, 3:4, 4:3, circle), 3D surface ready with 30° rotate button (azimuth 28→58), one-note pitch edit changes the canvas, SVG export (frame and beat in header), drafts persist across reload. Screenshots: `docs/evidence/w3/`.
 - [x] Reduced motion: calculus has no ambient animation and the 3D view does not auto-rotate. Checked in code only; not emulated in the browser.
 
+### W3-B Curves, Dynamics, Structures (`src/engine/mathScenes.ts`, `npm run test:scenes`, 27 tests)
+- [x] Curves: Lissajous per sounding note with the actual octave-reduced 12-TET ratio 2^(k/12) (fifth 1.4983, not 3/2). `JUST_RATIOS` exists only to prove the difference in a test. Curve is an accumulated prefix of u.
+- [x] Dynamics: Aizawa attractor, fixed-step RK4 (h 0.01, 2.5 time units per beat) recomputed from beat 0. Sounding notes add a bounded pull K·velocity·envelope toward a point derived from pitch class/register. Documented in the file header: perturbation, soft norm clamp at 2, silence = unperturbed attractor. Score-only; the audio path is untouched, so the soundtrack is identical in every mode.
+- [x] Structures: notes on a fixed-rate spiral (8 beats per turn, register = radius). Cells (two consecutive notes) recur when their interval matches; solid = exact repeat, dashed = transposition. Leap Dialogue shows lead-1→lead-6 as a +7 transposition. Cells exist only after their second note starts.
+- [x] Shared across all three: causality (no future-note contribution), silence, seek/replay purity, prefix accumulation, bounds in the unit cube, one-note edit changes the scene only from its onset, same sounded-note set as the calculus engine and `planCompositionTimeline`, 96-beat long-form speed, SVG export.
+- [x] UI: Filament | Curves | Graphical Calculus | Dynamics | Structures chips, same transport, frames (square/portrait/landscape/circle), 3D view with rotate buttons and Oblique/Front/Side/Top.
+- [x] Browser evidence (production build): all four languages render Leap Dialogue (12 sounded notes at beat 8, strokes 12/10/11 for Curves/Dynamics/Structures); live accumulation during playback for Dynamics (beat 1.5→8, sounded 3→12) and Structures (1.8→6, sounded 3→9); Dynamics 3D 28 strokes, rotate ↻30° moved azimuth 28→58. Screenshots in `docs/evidence/w3/`.
+
 ### Caveats / pending
-- [ ] Curves (score-driven 12-TET harmonic curves), Dynamics (bounded Aizawa) and Structures (motif weaving) are NOT built. The selector shows Dynamics and Structures as "soon" and disables them. "Curves" currently maps to the existing Filament artwork.
-- [ ] Editor limit is 24 beats. The 96-beat long-form fixture runs only in tests (engine accepts it; UI does not).
-- [ ] Elapsed time is counted in beats, so tempo does not change the picture.
-- [ ] Not verified: sound output by ear, a real audio-scheduling trace for calculus (shared scheduler unchanged), Safari/Firefox, true prefers-reduced-motion emulation, 3D on low-end GPUs.
+- [ ] Not verified: sound by ear, scheduling trace specific to the new modes (shared scheduler unchanged), Safari/Firefox, true prefers-reduced-motion emulation (none of the new views animate on their own or auto-rotate), SVG export of the new scenes in a browser (covered by a unit test only), mobile screenshots for Curves/Dynamics/Structures (calculus circle checked at 390×844).
+- [ ] Curves ignore velocity beyond line weight; Dynamics' trail is long but its look is a designed choice (tau, scale, chunk colours), not score data.
+- [ ] Editor limit stays 24 beats. The 96-beat long-form fixture runs only in tests.
+- [ ] Calculus elapsed time counts beats, so tempo does not change the picture.
+- [ ] A static-server run showed one blank page after the dist folder was rebuilt under it; a reload fixed it. Cause: the static server's stale directory handle, not the app.
