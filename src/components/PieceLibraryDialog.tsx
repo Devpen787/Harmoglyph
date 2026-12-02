@@ -21,7 +21,12 @@ export function PieceLibraryDialog({ pieces, activeKey, onClose, onBrowse, onOpe
   const readScore = async (file: File) => {
     setError('');
     try {
-      if (/\.json$/i.test(file.name) || file.type === 'application/json') {
+      // Route by content first, then by name: a MIDI file saved with a .json name still opens as MIDI.
+      // Every path keeps its own size limit and strict parser; nothing here loosens validation.
+      const head = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+      const isMidi = head[0] === 77 && head[1] === 84 && head[2] === 104 && head[3] === 100;
+      const firstChar = new TextDecoder().decode(head).trimStart()[0];
+      if (!isMidi && (firstChar === '{' || /\.json$/i.test(file.name) || file.type === 'application/json')) {
         if (file.size > 2_000_000) throw new Error('Choose a Harmoglyph original under 2 MB.');
         const original = parseStudioOriginal(await file.text());
         onCreate(original.score, studioState(original));

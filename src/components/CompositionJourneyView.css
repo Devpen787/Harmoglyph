@@ -36,7 +36,11 @@
 .hg-artboard { position: relative; width: min(100%, 1430px); height: clamp(240px, 58vh, 675px); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; }
 .hg-artboard--sculpture { height: clamp(260px, 59vh, 690px); }
 .hg-artwork { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; transform-origin: center; }
-.hg-artwork[role="img"] { pointer-events: none; }
+/* Decorative art lets clicks through; art that can be inspected (it takes focus) must receive them. */
+.hg-artwork[role="img"]:not([tabindex]) { pointer-events: none; }
+.hg-artwork[role="img"][tabindex] { cursor: crosshair; }
+.hg-artwork[role="img"][tabindex]:focus:not(:focus-visible) { outline: none; }
+.hg-artwork[role="img"][tabindex]:focus-visible { outline: 2px solid var(--hg-gold); outline-offset: -2px; }
 .hg-artwork--floating { animation: hg-float 15s ease-in-out infinite; }
 @keyframes hg-float {
   0%, 100% { transform: translateY(4px) rotate(-.8deg); }
@@ -61,10 +65,11 @@
 .hg-note-target { cursor: pointer; }
 .hg-note-target[aria-pressed="true"] { fill: #eeebe4; fill-opacity: .12; stroke: #eeebe4; stroke-width: .8; }
 .hg-note-target:focus-visible { outline: none; stroke: #fff2ca; stroke-width: 2; stroke-dasharray: 4 2; }
-.hg-motion-control { min-height: 36px; margin-top: .45rem; color: var(--hg-muted); font-size: .74rem; border-radius: 6px; }
+.hg-motion-control { min-height: 36px; margin-top: .45rem; color: var(--hg-muted); font-size: .78rem; border-radius: 6px; }
 .hg-motion-control:hover, .hg-back:hover { color: var(--hg-ink); }
 .hg-status { color: #ffc294; font-size: .86rem; margin-top: .7rem; }
-.hg-back { color: var(--hg-muted); font-size: .82rem; margin-bottom: .7rem; }
+.hg-status:empty { margin: 0; }
+.hg-back { color: var(--hg-muted); font-size: .82rem; margin-bottom: .7rem; min-height: 32px; padding: .3rem .6rem; }
 .hg-scrubber { display: grid; gap: .35rem; width: min(100%, 440px); color: var(--hg-muted); font-size: .78rem; margin-top: 1.15rem; }
 .hg-scrubber > span { display: flex; justify-content: space-between; }
 .hg-composition input[type="range"] { width: 100%; accent-color: var(--hg-gold); }
@@ -87,7 +92,7 @@
 .hg-notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(57px, 1fr)); gap: .38rem; max-height: 210px; overflow-y: auto; padding: 4px; margin: -4px; }
 .hg-notes > p { grid-column: 1 / -1; font-size: .78rem; color: var(--hg-muted); }
 .hg-note { min-height: 55px; border: 1px solid var(--hg-line); border-radius: .52rem; background: #1c1713; cursor: pointer; }
-.hg-note span { display: block; color: var(--hg-muted); font-size: .68rem; }
+.hg-note span { display: block; color: var(--hg-muted); font-size: .75rem; }
 .hg-details { border-top: 1px solid var(--hg-line); padding-top: .75rem; font-size: .85rem; }
 .hg-details summary { cursor: pointer; color: var(--hg-ink); }
 .hg-details[open] summary { margin-bottom: .7rem; }
@@ -187,3 +192,10 @@
 .hg-tempo-list input, .hg-onset input, .hg-fields--add input { width: 5rem; padding: .4rem; border: 1px solid var(--hg-line); border-radius: 6px; background: #211a16; color: var(--hg-ink); }
 .hg-onset { display: flex; align-items: center; gap: .45rem; margin-top: .6rem; font-size: .8rem; }
 .hg-long-score p { margin: .4rem 0; }
+
+/* Touch screens: controls reach a 44px hit area (Apple HIG guidance; WCAG 2.5.8 minimum is 24px). */
+@media (pointer: coarse) {
+  .hg-chip, .hg-icon, .hg-back, .hg-motion-control, .hg-button, .hg-import, .hg-piece-row { min-height: 44px; }
+  .hg-icon { min-width: 44px; }
+  .hg-composition input:not([type=range]), .hg-composition select { min-height: 44px; }
+}

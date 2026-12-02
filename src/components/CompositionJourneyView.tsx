@@ -116,6 +116,9 @@ export function CompositionJourneyView() {
   const [inspectBeat, setInspectBeat] = useState('1');
   const [importWarnings, setImportWarnings] = useState<string[]>([]);
   const [exportError, setExportError] = useState('');
+  const [exportNote, setExportNote] = useState('');
+  const [pickHint, setPickHint] = useState('');
+  const picked = useRef(false);
   const [transportRevision, setTransportRevision] = useState(0);
   const rangeEnd = useRef<number | null>(null);
   const [motionPaused, setMotionPaused] = useState(false);
@@ -368,6 +371,8 @@ export function CompositionJourneyView() {
       const target = next ? editorRef.current : galleryButtonRef.current;
       target?.focus({ preventScroll: true });
       if (next && window.matchMedia('(max-width: 900px)').matches) target?.scrollIntoView({ block: 'nearest' });
+      // Desktop shows art and score side by side: start the editor at the top so the title and art are in view.
+      else if (next) target?.closest('.hg-composition')?.scrollTo({ top: 0 });
     });
   };
 
@@ -405,11 +410,13 @@ export function CompositionJourneyView() {
   });
   const saveArtwork = async (format: 'svg' | 'png' | 'glb' | 'original') => {
     setExportError('');
+    setExportNote('');
     try {
       const original = getOriginal();
       const stem = fileStem(piece.title);
       if (format === 'original') {
         download(serializeStudioOriginal(original), 'application/json', stem + '-original.json');
+        setExportNote(`Saved ${stem}-original.json. Open it again from Pieces → Import to keep editing.`);
       } else if (format === 'glb') {
         const meshes = wheel
           ? artMode === 'field' ? [calculusSurfaceMesh(piece, span, wheelColor)] : wheelSceneMeshes(artMode as 'curves' | 'dynamics' | 'structures', piece, span)
@@ -418,10 +425,14 @@ export function CompositionJourneyView() {
           : sculptureExportMeshes(buildScoreSculpture(piece, 'separated'));
         const glb = exportStudioGlb(meshes, original);
         download(Uint8Array.from(glb).buffer, 'model/gltf-binary', stem + '-sculpture.glb');
+        setExportNote(`Downloaded ${stem}-sculpture.glb.`);
       } else if (svgRef.current && format === 'svg') {
         download(serializeStudioSvg(svgRef.current, original), 'image/svg+xml;charset=utf-8', stem + '-artwork.svg');
+        setExportNote(`Downloaded ${stem}-artwork.svg.`);
       } else if (svgRef.current && format === 'png') {
+        setExportNote('Rendering the print PNG…');
         download(await rasterizeStudioPng(svgRef.current, original), 'image/png', stem + '-print.png');
+        setExportNote(`Downloaded ${stem}-print.png (300 dpi).`);
       }
     } catch (error) {
       setExportError(error instanceof Error ? error.message : 'Could not export this artwork.');
@@ -449,6 +460,8 @@ export function CompositionJourneyView() {
     if (next) rememberSelection(next);
   };
   const selectNoteId = (noteId: string) => {
+    picked.current = true;
+    setPickHint('');
     const note = noteIndex.get(noteId);
     if (note) selectVisualNote(note);
   };
@@ -480,7 +493,15 @@ export function CompositionJourneyView() {
             {!editing && <p>{exhibit.caption}</p>}
           </div>
 
-          <div className={`hg-artboard${sculpture ? ' hg-artboard--sculpture' : ''}`}>
+          <div className={`hg-artboard${sculpture ? ' hg-artboard--sculpture' : ''}`} onClick={(event) => {
+            // The art's own click handler runs first; if it found no sounded note, say so instead of doing nothing.
+            const target = event.target as Element;
+            if (!picked.current && target.closest?.('svg.hg-artwork[tabindex]')) {
+              if (inspectorRef.current) inspectorRef.current.open = true;
+              setPickHint('No sounded note under that point yet. Choose a brighter mark, or focus the artwork and use the arrow keys.');
+            }
+            picked.current = false;
+          }}>
             {!sculpture && wheel && !invalid.length && <WheelArtwork piece={piece} beat={progress} mode={artMode as 'field'} fieldStyle={fieldStyle as WheelFieldStyle} svgRef={svgRef} settings={artwork} onSelectNote={selectNoteId} selectedNoteId={passage ? selectedId : undefined} />}
             {!sculpture && !wheel && artMode === 'field' && !invalid.length && <ScoreFieldArtwork piece={piece} span={span} beat={progress} complete={showComplete} style={studioFieldStyle} svgRef={svgRef} settings={artwork} onSelectNote={selectNoteId} />}
             {!sculpture && !wheel && artMode !== 'filament' && artMode !== 'field' && !invalid.length && <ScoreOrnamentArtwork piece={piece} span={span} beat={progress} mode={artMode} svgRef={svgRef} settings={artwork} onSelectNote={selectNoteId} />}
@@ -560,11 +581,12 @@ export function CompositionJourneyView() {
               <label>Beat<input aria-label="Inspect beat" type="number" min="1" max={span} step="any" value={inspectBeat} onChange={(event) => setInspectBeat(event.target.value)} /></label>
               <button type="button" className="hg-chip" onClick={inspectAtBeat}>Inspect beat</button>
             </div>
+            {pickHint && <p className="hg-status" role="status">{pickHint}</p>}
             <PassageInspector passage={passage} onPlay={playPassage}
               mapping={wheel ? (artMode === 'field' ? 'Pitch class sets the angle, register the radius; each note grows while it sounds.' : `Score-derived selection in ${artMode} (pitch wheel).`) : view === 'field-relief' ? 'Pitch, onset and duration shape the field surface.' : `Score-derived selection in ${artMode === 'field' ? 'Graphical Calculus' : artMode}.`}
               playing={playing && rangeEnd.current !== null} onStop={stopTransport} />
           </details>
-          {!invalid.length && <details className="hg-studio-panel">
+          {!invalid.length && <details className="hg-studio-panel" open>
             <summary>Keep or export this artwork</summary>
             <div className="hg-export-actions">
               <button type="button" className="hg-chip" onClick={() => void saveArtwork('original')}>Save editable original</button>
@@ -575,6 +597,7 @@ export function CompositionJourneyView() {
             {!showComplete && view !== 'sculpture' && <p>Finish playback or seek to the end for a finished 2D export.</p>}
           </details>}
           {exportError && <p className="hg-status" role="alert">{exportError}</p>}
+          <p className="hg-status" role="status" aria-live="polite">{exportNote}</p>
           {audioError && <p className="hg-status" role="status">{audioError}</p>}
           {!editing && !sculpture && artMode === 'filament' && showComplete && <button type="button" className="hg-motion-control" onClick={() => setMotionPaused(!motionPaused)}>{motionPaused ? 'Resume visual motion' : 'Pause visual motion'}</button>}
           {notes.length > 0 && <label className="hg-scrubber">

@@ -26,10 +26,10 @@
     "frames": {
       "n": 179,
       "median": 16.7,
-      "p95": 16.7,
+      "p95": 16.8,
       "max": 16.8,
       "over50": 0,
-      "beatAdvance": 5.31
+      "beatAdvance": 5.52
     },
     "surface": {
       "ready": true,
@@ -66,9 +66,9 @@
       "n": 179,
       "median": 17,
       "p95": 18,
-      "max": 26,
+      "max": 25,
       "over50": 0,
-      "beatAdvance": 5.91
+      "beatAdvance": 5.61
     },
     "surface": {
       "ready": true,
@@ -104,10 +104,10 @@
     "frames": {
       "n": 179,
       "median": 8.3,
-      "p95": 9.3,
-      "max": 25.5,
+      "p95": 9,
+      "max": 16.7,
       "over50": 0,
-      "beatAdvance": 2.4
+      "beatAdvance": 2.53
     },
     "surface": {
       "ready": true,
@@ -123,7 +123,7 @@
     },
     "no-preference": {
       "galleryArtboardChangedWhileIdle": true,
-      "filamentSculptureDriftDeg": 6.18
+      "filamentSculptureDriftDeg": 6.19
     }
   },
   "mobile": {

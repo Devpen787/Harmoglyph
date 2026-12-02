@@ -160,7 +160,7 @@ export function parseStudioOriginal(input: unknown): StudioOriginal {
   let data = input;
   if (typeof data === 'string') {
     if (data.length > MAX_ORIGINAL_JSON_CHARS) throw new Error('The original file is too large.');
-    try { data = JSON.parse(data) as unknown; } catch { throw new Error('This is not valid JSON.'); }
+    try { data = JSON.parse(data) as unknown; } catch { throw new Error('This file is not a Harmoglyph original (it is not valid JSON). Choose a saved original, MIDI or MusicXML file.'); }
   }
   if (!isRecord(data)) throw new Error('The file does not contain a Harmoglyph original.');
   if (!('kind' in data)) return createStudioOriginal(normalizeScore(data));
