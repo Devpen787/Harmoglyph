@@ -93,3 +93,20 @@ Tick each item after recording its revision and evidence here or in the existing
 - [ ] Complete human listening including first play, polyphony, pause/seek, background/return and legacy playback. Check two browsers, keyboard, reduced motion, small screens and performance on the release build.
 - [ ] Prepare the reviewed release SHA. Restrict development-only server operations in the public build. Verify clean install, tests, public judge URL, exports and replay.
 - [ ] Assemble Kiro spec/commit/test and hook evidence with observed limits. Finish README, honest prior-art comparison, licensed public demo video under three minutes, category and Devpost preview. Obtain Dev's release/submission approval and verify the submitted links.
+
+## W3 — Math languages on one composition (Dev decision, Kiro, Dec 2026)
+
+**Dev decision:** one composition (the Leap Dialogue preset), four math languages (Curves, Graphical Calculus, Dynamics, Structures), one shared score and audio clock, selectable square/portrait/landscape/circle frames and a 3D view, artwork generated live during playback, editable score, existing gallery/compose/Pieces/library and immediate play preserved. Graphical Calculus first; other engines stay explicitly pending until built.
+
+### W3-A Graphical Calculus vertical slice (branch `codex/harmoglyph-math-languages`, base `61c4f09`)
+- [x] `src/engine/graphicalCalculus.ts`: pure F(x,y,beat) = Σ velocity × elapsed sounding beats × Gaussian (centre from pitch class and register, offset per voice). Height = tanh(F/4), fixed saturation. Contour level sets (marching squares), flow along ∇F or its 90° rotation, 2D colour map, SVG export, and the 3D surface all read the same F.
+- [x] 16 tests (`npm run test:calculus`): silence, causality (no future-note contribution), monotonic accumulation, rests, partial playback, bounds (short and 96-beat long-form), fixed saturation, seek/replay purity, shared timeline note set, one-note edit exactness, centre mapping, frame windows, analytic gradient, flow direction, surface equals field, long-form speed.
+- [x] UI in the existing journey view (`CalculusArtwork.tsx`, `CompositionJourneyView.tsx`): Filament / Graphical Calculus switch; "Frame and flow" is a collapsed secondary panel; the existing Sculpture button becomes "3D surface" for calculus. Same `play()` transport, `CompositionLookaheadCursor` and audio clock; no new transport. Editor, Pieces library and drafts untouched.
+- [x] Browser evidence (production build, 1280×800 and 390×844): live accumulation during playback (beat 0.07→8, sounded notes 2→12 at the audio clock rate), four frames (aspect 1:1, 3:4, 4:3, circle), 3D surface ready with 30° rotate button (azimuth 28→58), one-note pitch edit changes the canvas, SVG export (frame and beat in header), drafts persist across reload. Screenshots: `docs/evidence/w3/`.
+- [x] Reduced motion: calculus has no ambient animation and the 3D view does not auto-rotate. Checked in code only; not emulated in the browser.
+
+### Caveats / pending
+- [ ] Curves (score-driven 12-TET harmonic curves), Dynamics (bounded Aizawa) and Structures (motif weaving) are NOT built. The selector shows Dynamics and Structures as "soon" and disables them. "Curves" currently maps to the existing Filament artwork.
+- [ ] Editor limit is 24 beats. The 96-beat long-form fixture runs only in tests (engine accepts it; UI does not).
+- [ ] Elapsed time is counted in beats, so tempo does not change the picture.
+- [ ] Not verified: sound output by ear, a real audio-scheduling trace for calculus (shared scheduler unchanged), Safari/Firefox, true prefers-reduced-motion emulation, 3D on low-end GPUs.
