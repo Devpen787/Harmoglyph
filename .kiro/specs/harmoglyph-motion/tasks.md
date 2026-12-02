@@ -113,9 +113,14 @@ Tick each item after recording its revision and evidence here or in the existing
 - [x] UI: Filament | Curves | Graphical Calculus | Dynamics | Structures chips, same transport, frames (square/portrait/landscape/circle), 3D view with rotate buttons and Oblique/Front/Side/Top.
 - [x] Browser evidence (production build): all four languages render Leap Dialogue (12 sounded notes at beat 8, strokes 12/10/11 for Curves/Dynamics/Structures); live accumulation during playback for Dynamics (beat 1.5→8, sounded 3→12) and Structures (1.8→6, sounded 3→9); Dynamics 3D 28 strokes, rotate ↻30° moved azimuth 28→58. Screenshots in `docs/evidence/w3/`.
 
+### W3-C Browser verification of the shared clock and exports (Kiro, production build)
+- [x] Sound scheduling is identical in all five modes (Filament, Curves, Calculus, Dynamics, Structures): Leap Dialogue Play creates 48 oscillators whose start times span 0 → 4.038 s after the first (beat 7 at 104 BPM). Measured by wrapping `AudioContext.createOscillator` before Play. This shows the schedule is unchanged; it is not a listening test.
+- [x] SVG export in the browser for Curves, Calculus, Dynamics and Structures: valid `<svg>` with the language or frame attribute and the expected polylines (Calculus: 2305 rects).
+- [x] Mobile 390×844: Curves and Structures fit without horizontal scroll (`docs/evidence/w3/curves-mobile.png`, `structures-mobile.png`); Calculus circle checked earlier.
+
 ### Caveats / pending
-- [ ] Not verified: sound by ear, scheduling trace specific to the new modes (shared scheduler unchanged), Safari/Firefox, true prefers-reduced-motion emulation (none of the new views animate on their own or auto-rotate), SVG export of the new scenes in a browser (covered by a unit test only), mobile screenshots for Curves/Dynamics/Structures (calculus circle checked at 390×844).
-- [ ] Curves ignore velocity beyond line weight; Dynamics' trail is long but its look is a designed choice (tau, scale, chunk colours), not score data.
-- [ ] Editor limit stays 24 beats. The 96-beat long-form fixture runs only in tests.
-- [ ] Calculus elapsed time counts beats, so tempo does not change the picture.
-- [ ] A static-server run showed one blank page after the dist folder was rebuilt under it; a reload fixed it. Cause: the static server's stale directory handle, not the app.
+- [ ] Not verified: sound by ear, Safari/Firefox, true prefers-reduced-motion emulation (none of the new views animate on their own or auto-rotate), Dynamics/Structures at 390×844 in 3D.
+- [ ] Structures on Leap Dialogue is sparse (one recurrence). A longer score would show more weaving; the 24-beat editor limit stays and the 96-beat fixture runs only in tests.
+- [ ] Calculus elapsed time counts beats, so tempo does not change the picture. Dynamics look (tau, scale, chunk colours) is a designed choice awaiting Dev review.
+- [ ] Dev visual review of all four languages and choice of preferred frame/flow defaults.
+- [ ] Open question: PR for `codex/harmoglyph-math-languages` (stacked on PR #6's `codex/harmoglyph-gallery-first`) not yet opened.
