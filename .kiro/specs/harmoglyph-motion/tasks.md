@@ -124,3 +124,17 @@ Tick each item after recording its revision and evidence here or in the existing
 - [ ] Calculus elapsed time counts beats, so tempo does not change the picture. Dynamics look (tau, scale, chunk colours) is a designed choice awaiting Dev review.
 - [ ] Dev visual review of all four languages and choice of preferred frame/flow defaults.
 - [ ] Open question: PR for `codex/harmoglyph-math-languages` (stacked on PR #6's `codex/harmoglyph-gallery-first`) not yet opened.
+
+## W4 — Combined review candidate, polish and 21-law UX pass (Kiro, Dec 2026)
+
+Branch `codex/harmoglyph-review-combined` from `0fb6fac`; the Unified Studio patch (sha256 `f29d90df…`) applied in `2ddf01d`. Submission-facing branch `submission/kiroween-2026` adds only tree cleanup, README and lockfile.
+
+- [x] Reconcile: patch tempo map, MIDI/MusicXML import, passage selection, originals and exports reused, not replaced. W3 kept as the "Pitch wheel" variant next to the patch's "Score map (time × pitch)"; `variant` round-trips in originals and legacy originals parse as `studio`.
+- [x] Long scores: editor works beyond 24 beats (extend to full song up to 1536 beats, tempo-map list, insert at beat, onset, go to beat). Engines bounded for a 1536-beat, 4000-note score (`mathLongForm.test.ts`).
+- [x] Browser, long MIDI (384 beats, 191 notes, 2 tempos): import 3:31; playback frame times median 8.3 ms, 0 frames > 50 ms; 2D/3D passage parity 3/3; camera restored to −143.24° after reload; GLB 137728 bytes, Original 41928 bytes, SVG 3600×2400, PNG 300 dpi.
+- [x] Cross-browser (`docs/evidence/review/browser-check.json`, 180-frame windows): Chrome median 16.7 ms / max 16.8; Playwright WebKit 17 / 25; Playwright Firefox 8.3 / 16.7 (120 Hz). All four families sound 101 notes by beat 200; no page errors. Reduced motion: gallery art static, sculpture drift 0°; 3D surfaces 0° idle drift. Mobile 390: no horizontal scroll, tap-rotate 30°.
+- [x] Visual polish (same score across comparisons, `docs/evidence/review/compare/`, `polish/`): carved 3D contours and plate fade, wheel low-value fade, Structures φ turn and log-height helix, Dynamics density by song length, sub-ring contour facets removed. Default-piece candidate: Graphical Calculus, Pitch wheel, Leap Dialogue.
+- [x] 21-law UX audit (`docs/UX_LAWS_AUDIT.md`, before/after in `docs/evidence/ux/`): 2D art clicks were swallowed by a base CSS rule (fixed); empty-click hint; save/export confirmation and open export panel; content-routed imports; 44 px touch targets; 12 px labels; pointer-only focus ring; desktop editor opens at top. All measured feedback ≤ 236 ms.
+- [x] Clean clone of `submission/kiroween-2026`: `npm ci`, `npm run lint`, `npm test` (159 pass), `npm run build`, `npx vite preview` and the scripted task flow on desktop and phone pass; `npm run dev` serves with no API key.
+- [ ] Not verified: listening by ear, real Safari/Firefox, screen readers, colour contrast, Dev's aesthetic approval of the default piece.
+- [ ] 2D export still waits for the finished piece (Tesler row 21); left for Dev.
