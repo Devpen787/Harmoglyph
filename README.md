@@ -25,7 +25,9 @@ npx vite preview  # static demo, prints a local URL (default http://localhost:41
 ```
 
 `npm run dev` starts the Express server with Vite middleware on <http://localhost:3000>. The composition studio
-does not need the server; the static preview above is enough.
+does not need the server; the static preview above is enough. Note: the server listens on all network interfaces
+and its `/api/kiroween/*` helper routes (for example `git-setup` and `run-hook`) run local git and npm commands
+without authentication. Run it only on a trusted network.
 
 ### Walkthrough (about 3 minutes)
 
