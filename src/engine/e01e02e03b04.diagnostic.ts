@@ -14,10 +14,8 @@ import { buildDiagnosticScript, summariseRun, type DiagnosticRun } from './brows
 import { COMPOSITION_PRESETS } from './composition.ts';
 import { planCompositionTimeline } from './compositionTimeline.ts';
 
-// ── Chromium path (Playwright browsers cache) ────────────────────────────────
-const CHROMIUM =
-  '/Users/devinsonpena/Library/Caches/ms-playwright/chromium-1248/chrome-mac-arm64/' +
-  'Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+// ── Chromium path: Playwright's bundled browser unless CHROMIUM_PATH is set ──
+const CHROMIUM = process.env.CHROMIUM_PATH || undefined;
 
 const SERVER_URL = 'http://localhost:3000';
 

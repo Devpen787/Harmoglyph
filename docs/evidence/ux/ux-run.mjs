@@ -1,11 +1,13 @@
 // New-user task run for the Laws of UX audit: gallery → try a piece / import → play/edit/switch modes →
 // select/hear a region → save/reopen/export. Desktop 1440×900 and phone 390×844, same build, same score.
-// Usage: node ux.mjs <outdir>
+// Usage: HG_URL=http://localhost:3101/ HG_LONG_MIDI=/path/hg-long.mid node ux-run.mjs <outdir>
+// Create the MIDI with: node --import tsx scripts/write-long-midi.ts hg-long.mid
 import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 const OUT = process.argv[2];
 mkdirSync(OUT, { recursive: true });
-const URL = 'http://localhost:3101/';
+const URL = process.env.HG_URL ?? 'http://localhost:3101/';
+const LONG_MIDI = process.env.HG_LONG_MIDI ?? 'hg-long.mid';
 const browser = await chromium.launch({ channel: 'chrome' });
 const result = {};
 
@@ -67,7 +69,7 @@ async function run(name, opts, minTarget) {
   await shot('pieces'); r.metrics.pieces = await metrics(page, minTarget);
 
   // Import tolerance (Postel): a valid long MIDI, then invalid inputs; record the visible messages.
-  for (const [label, file] of [['garbage.mid', { name: 'garbage.mid', mimeType: 'audio/midi', buffer: Buffer.from('not a midi file at all') }], ['empty.json', { name: 'empty.json', mimeType: 'application/json', buffer: Buffer.from('') }], ['notes.txt', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('C D E F G') }], ['wrong-ext.json (MIDI bytes)', '/tmp/hg-long.mid']]) {
+  for (const [label, file] of [['garbage.mid', { name: 'garbage.mid', mimeType: 'audio/midi', buffer: Buffer.from('not a midi file at all') }], ['empty.json', { name: 'empty.json', mimeType: 'application/json', buffer: Buffer.from('') }], ['notes.txt', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('C D E F G') }], ['wrong-ext.json (MIDI bytes)', LONG_MIDI]]) {
     const before = await page.evaluate(() => document.body.innerText);
     const ms = await feedback(page, () => page.setInputFiles('dialog input[type=file]', typeof file === 'string' ? { name: 'song.json', mimeType: 'application/json', buffer: readFileSync(file) } : file));
     await page.waitForTimeout(400);
@@ -77,7 +79,7 @@ async function run(name, opts, minTarget) {
     if (inEditor) { await page.getByRole('button', { name: 'Pieces' }).click(); await page.waitForTimeout(300); }
   }
   await shot('import-error');
-  const ms = await feedback(page, () => page.setInputFiles('dialog input[type=file]', '/tmp/hg-long.mid'));
+  const ms = await feedback(page, () => page.setInputFiles('dialog input[type=file]', LONG_MIDI));
   await page.waitForSelector('.hg-score', { timeout: 10000 }).catch(() => {});
   r.imports['hg-long.mid'] = { feedbackMs: ms, openedEditor: !!(await page.locator('.hg-score').count()) };
   await shot('import-long');
