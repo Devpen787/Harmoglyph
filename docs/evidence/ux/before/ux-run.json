@@ -1,0 +1,400 @@
+{
+  "desktop": {
+    "steps": [
+      "gallery",
+      "pieces",
+      "import-error",
+      "import-long",
+      "editor",
+      "playing",
+      "edited",
+      "mode-calculus-wheel",
+      "region-selected",
+      "saved",
+      "pieces-after-save"
+    ],
+    "feedbackMs": {
+      "openPieces": 88,
+      "tryPiece": 45.7,
+      "play": 221.8,
+      "addNote": 38.7,
+      "mode:Graphical Calculus": 45.2,
+      "mode:Curves": 46.7,
+      "mode:Dynamics": 47.4,
+      "mode:Structures": 48.6,
+      "mode:Filament": 48.2,
+      "variant": 19.2,
+      "selectRegion": null,
+      "hearRegion": null,
+      "save": null
+    },
+    "metrics": {
+      "gallery": {
+        "controls": 30,
+        "belowMinTarget": [],
+        "textBelow12px": [
+          "Pause visual motion 11.84px"
+        ],
+        "scrollWidth": 1440,
+        "innerWidth": 1440
+      },
+      "pieces": {
+        "controls": 45,
+        "belowMinTarget": [],
+        "textBelow12px": [
+          "Pause visual motion 11.84px"
+        ],
+        "scrollWidth": 1440,
+        "innerWidth": 1440
+      },
+      "editor": {
+        "controls": 59,
+        "belowMinTarget": [
+          "Gallery 68×20"
+        ],
+        "textBelow12px": [
+          "Beat 1 10.88px",
+          "Beat 2 10.88px",
+          "Beat 3 10.88px",
+          "Beat 4 10.88px",
+          "Beat 5 10.88px",
+          "Beat 6 10.88px",
+          "Beat 7 10.88px",
+          "Beat 8 10.88px"
+        ],
+        "scrollWidth": 1440,
+        "innerWidth": 1440
+      }
+    },
+    "keyboard": {
+      "gallery": {
+        "tabbed": 44,
+        "withoutVisibleFocus": [
+          "Inspect C4 at beat 1",
+          "Inspect G4 at beat 2",
+          "Inspect E5 at beat 3",
+          "Inspect E4 at beat 4",
+          "Inspect C5 at beat 5",
+          "Inspect G4 at beat 6",
+          "Inspect D5 at beat 7",
+          "Inspect C4 at beat 8",
+          "Inspect C3 at beat 1",
+          "Inspect G3 at beat 3",
+          "Inspect F3 at beat 5",
+          "Inspect G3 at beat 7"
+        ]
+      },
+      "editor": {
+        "tabbed": 70,
+        "withoutVisibleFocus": [
+          "Inspect C4 at beat 1",
+          "Inspect G4 at beat 2",
+          "Inspect E5 at beat 3",
+          "Inspect E4 at beat 4",
+          "Inspect C5 at beat 5",
+          "Inspect G4 at beat 6",
+          "Inspect D5 at beat 7",
+          "Inspect C4 at beat 8",
+          "Inspect C3 at beat 1",
+          "Inspect G3 at beat 3",
+          "Inspect F3 at beat 5",
+          "Inspect G3 at beat 7"
+        ]
+      }
+    },
+    "imports": {
+      "garbage.mid": {
+        "feedbackMs": 20.8,
+        "message": "Not a Standard MIDI file.",
+        "openedEditor": false,
+        "changed": true
+      },
+      "empty.json": {
+        "feedbackMs": 8.4,
+        "message": "This is not valid JSON.",
+        "openedEditor": false,
+        "changed": true
+      },
+      "notes.txt": {
+        "feedbackMs": 13.1,
+        "message": "Choose a Standard MIDI (.mid/.midi) or MusicXML (.musicxml/.xml/.mxl) file.",
+        "openedEditor": false,
+        "changed": true
+      },
+      "wrong-ext.json (MIDI bytes)": {
+        "feedbackMs": 13.7,
+        "message": "This is not valid JSON.",
+        "openedEditor": false,
+        "changed": true
+      },
+      "hg-long.mid": {
+        "feedbackMs": 9.4,
+        "openedEditor": true
+      }
+    },
+    "exports": {
+      "svg": {
+        "downloadMs": 48,
+        "file": "leap-dialogue-artwork.svg",
+        "firstFeedbackMs": null
+      },
+      "png": {
+        "downloadMs": 229,
+        "file": "leap-dialogue-print.png",
+        "firstFeedbackMs": null
+      },
+      "glb": {
+        "downloadMs": 25,
+        "file": "leap-dialogue-sculpture.glb",
+        "firstFeedbackMs": null
+      }
+    },
+    "passage": "Choose a mark in the artwork to see its notes and play that passage.",
+    "inspectorOpenAfterArtClick": false,
+    "exportPanelInitiallyOpen": false,
+    "svgExportDisabledMidPiece": false,
+    "saveMessage": "",
+    "reopenCandidates": [
+      "Leap DialogueContinue",
+      "hg-longOpen",
+      "View Leap Dialogue",
+      "Make a copy of Leap Dialogue"
+    ],
+    "taskSeconds": 21.78,
+    "errors": []
+  },
+  "phone": {
+    "steps": [
+      "gallery",
+      "pieces",
+      "import-error",
+      "import-long",
+      "editor",
+      "playing",
+      "edited",
+      "mode-calculus-wheel",
+      "region-selected",
+      "saved",
+      "pieces-after-save"
+    ],
+    "feedbackMs": {
+      "openPieces": 85.8,
+      "tryPiece": 42.5,
+      "play": 51.4,
+      "addNote": 43.7,
+      "mode:Graphical Calculus": 38.6,
+      "mode:Curves": 47.8,
+      "mode:Dynamics": 48,
+      "mode:Structures": 48,
+      "mode:Filament": 48.3,
+      "variant": 17.9,
+      "selectRegion": null,
+      "hearRegion": null,
+      "save": null
+    },
+    "metrics": {
+      "gallery": {
+        "controls": 30,
+        "belowMinTarget": [
+          "Harmoglyph 98×24",
+          "Pieces 103×43",
+          "Filament 78×37",
+          "Graphical Calculus 139×37",
+          "Curves 68×37",
+          "Dynamics 85×37",
+          "Structures 89×37",
+          "Inspect beat 80×37",
+          "Inspect beat 103×37",
+          "Save editable original 156×37",
+          "Export SVG 95×37",
+          "Export print PNG 127×37",
+          "Export 3D GLB 114×37",
+          "Pause visual motion 112×36"
+        ],
+        "textBelow12px": [
+          "Pause visual motion 11.84px"
+        ],
+        "scrollWidth": 390,
+        "innerWidth": 390
+      },
+      "pieces": {
+        "controls": 45,
+        "belowMinTarget": [
+          "Harmoglyph 98×24",
+          "Pieces 103×43",
+          "Filament 78×37",
+          "Graphical Calculus 139×37",
+          "Curves 68×37",
+          "Dynamics 85×37",
+          "Structures 89×37",
+          "Inspect beat 80×37",
+          "Inspect beat 103×37",
+          "Save editable original 156×37",
+          "Export SVG 95×37",
+          "Export print PNG 127×37",
+          "Export 3D GLB 114×37",
+          "Pause visual motion 112×36",
+          "Close pieces 40×40",
+          "Import MIDI, MusicXML or JSON 234×40",
+          "View Leap Dialogue 209×44",
+          "Make a copy of Leap Dialogue 102×37",
+          "View Tidal Study 209×44",
+          "Make a copy of Tidal Study 102×37",
+          "View Aureole 209×44",
+          "Make a copy of Aureole 102×37",
+          "View Glass Garden 209×44",
+          "Make a copy of Glass Garden 102×37",
+          "View Ascending Light 209×44",
+          "Make a copy of Ascending Light 102×37",
+          "View Pulse Study 209×44",
+          "Make a copy of Pulse Study 102×37"
+        ],
+        "textBelow12px": [
+          "Pause visual motion 11.84px"
+        ],
+        "scrollWidth": 390,
+        "innerWidth": 390
+      },
+      "editor": {
+        "controls": 59,
+        "belowMinTarget": [
+          "Harmoglyph 98×24",
+          "Pieces 103×43",
+          "Gallery 68×20",
+          "Filament 78×37",
+          "Graphical Calculus 139×37",
+          "Curves 68×37",
+          "Dynamics 85×37",
+          "Structures 89×37",
+          "Inspect beat 80×37",
+          "Inspect beat 103×37",
+          "Save editable original 156×37",
+          "Export SVG 95×37",
+          "Export print PNG 127×37",
+          "Export 3D GLB 114×37",
+          "Download score JSON 40×40",
+          "● Melody 90×37",
+          "● Counterline 116×37",
+          "Voice 82×37",
+          "Extend into a full song 158×38",
+          "Tempo change at 5 162×37",
+          "Go 44×37",
+          "Earlier 63×37",
+          "Later 56×37",
+          "Remove selected note 40×40"
+        ],
+        "textBelow12px": [
+          "Beat 1 10.88px",
+          "Beat 2 10.88px",
+          "Beat 3 10.88px",
+          "Beat 4 10.88px",
+          "Beat 5 10.88px",
+          "Beat 6 10.88px",
+          "Beat 7 10.88px",
+          "Beat 8 10.88px"
+        ],
+        "scrollWidth": 390,
+        "innerWidth": 390
+      }
+    },
+    "keyboard": {
+      "gallery": {
+        "tabbed": 44,
+        "withoutVisibleFocus": [
+          "Inspect C4 at beat 1",
+          "Inspect G4 at beat 2",
+          "Inspect E5 at beat 3",
+          "Inspect E4 at beat 4",
+          "Inspect C5 at beat 5",
+          "Inspect G4 at beat 6",
+          "Inspect D5 at beat 7",
+          "Inspect C4 at beat 8",
+          "Inspect C3 at beat 1",
+          "Inspect G3 at beat 3",
+          "Inspect F3 at beat 5",
+          "Inspect G3 at beat 7"
+        ]
+      },
+      "editor": {
+        "tabbed": 70,
+        "withoutVisibleFocus": [
+          "Inspect C4 at beat 1",
+          "Inspect G4 at beat 2",
+          "Inspect E5 at beat 3",
+          "Inspect E4 at beat 4",
+          "Inspect C5 at beat 5",
+          "Inspect G4 at beat 6",
+          "Inspect D5 at beat 7",
+          "Inspect C4 at beat 8",
+          "Inspect C3 at beat 1",
+          "Inspect G3 at beat 3",
+          "Inspect F3 at beat 5",
+          "Inspect G3 at beat 7"
+        ]
+      }
+    },
+    "imports": {
+      "garbage.mid": {
+        "feedbackMs": 6.9,
+        "message": "Not a Standard MIDI file.",
+        "openedEditor": false,
+        "changed": true
+      },
+      "empty.json": {
+        "feedbackMs": 6.6,
+        "message": "This is not valid JSON.",
+        "openedEditor": false,
+        "changed": true
+      },
+      "notes.txt": {
+        "feedbackMs": 7.8,
+        "message": "Choose a Standard MIDI (.mid/.midi) or MusicXML (.musicxml/.xml/.mxl) file.",
+        "openedEditor": false,
+        "changed": true
+      },
+      "wrong-ext.json (MIDI bytes)": {
+        "feedbackMs": 10.4,
+        "message": "This is not valid JSON.",
+        "openedEditor": false,
+        "changed": true
+      },
+      "hg-long.mid": {
+        "feedbackMs": 23.6,
+        "openedEditor": true
+      }
+    },
+    "exports": {
+      "svg": {
+        "downloadMs": 50,
+        "file": "leap-dialogue-artwork.svg",
+        "firstFeedbackMs": null
+      },
+      "png": {
+        "downloadMs": 213,
+        "file": "leap-dialogue-print.png",
+        "firstFeedbackMs": null
+      },
+      "glb": {
+        "downloadMs": 46,
+        "file": "leap-dialogue-sculpture.glb",
+        "firstFeedbackMs": null
+      }
+    },
+    "passage": "Choose a mark in the artwork to see its notes and play that passage.",
+    "inspectorOpenAfterArtClick": false,
+    "exportPanelInitiallyOpen": false,
+    "svgExportDisabledMidPiece": false,
+    "saveMessage": "",
+    "reopenCandidates": [
+      "Leap DialogueContinue",
+      "hg-longOpen",
+      "View Leap Dialogue",
+      "Make a copy of Leap Dialogue"
+    ],
+    "taskSeconds": 21.439,
+    "errors": []
+  },
+  "reducedMotion": {
+    "animations": []
+  }
+}

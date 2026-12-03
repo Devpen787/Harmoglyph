@@ -1,0 +1,11 @@
+.hg-passage {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+  gap: .65rem 1rem; width: min(100%, 38rem); padding: .65rem .9rem; margin: .65rem auto 0;
+  border: 1px solid var(--hg-line, #39302a); border-radius: .8rem; background: #191411;
+  color: var(--hg-ink, #f4ebe0); font-size: .85rem;
+}
+.hg-passage > p { margin: 0; color: var(--hg-muted, #b7a89a); }
+.hg-passage-details { min-width: 0; overflow-wrap: anywhere; }
+.hg-passage-source { display: block; color: var(--hg-muted, #b7a89a); margin-top: .2rem; font-size: .8rem; }
+.hg-passage-play { margin-left: auto; }
+@media (max-width: 390px) { .hg-passage-play { margin-left: 0; } }

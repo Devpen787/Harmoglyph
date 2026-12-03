@@ -1,0 +1,8 @@
+.hg-art-settings { display: flex; justify-content: center; flex-wrap: wrap; gap: .55rem; color: var(--hg-muted, #b7a89a); }
+.hg-art-settings label, .hg-relief-controls label { display: flex; flex-direction: column; gap: .26rem; font-size: .8rem; }
+.hg-art-settings select { color: var(--hg-ink, #f4ebe0); background: #211a16; border: 1px solid var(--hg-line, #39302a); padding: .45rem .52rem; min-height: 40px; border-radius: .44rem; }
+.hg-relief-shell { display: grid; grid-template-rows: minmax(0, 1fr) auto; align-items: center; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+.hg-relief-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem 1rem; padding-bottom: .65rem; }
+.hg-relief-controls input { max-width: 120px; }
+.hg-artwork[role="img"][data-selectable='true'] { pointer-events: auto; cursor: crosshair; }
+.hg-relief-shell svg { touch-action: pan-y; }

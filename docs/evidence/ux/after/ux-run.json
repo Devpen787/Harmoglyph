@@ -1,0 +1,277 @@
+{
+  "desktop": {
+    "steps": [
+      "gallery",
+      "pieces",
+      "import-error",
+      "import-long",
+      "editor",
+      "playing",
+      "edited",
+      "mode-calculus-wheel",
+      "region-selected",
+      "saved",
+      "pieces-after-save"
+    ],
+    "feedbackMs": {
+      "openPieces": 79.7,
+      "tryPiece": 51,
+      "play": 209.4,
+      "addNote": 40.2,
+      "mode:Graphical Calculus": 36.3,
+      "mode:Curves": 49,
+      "mode:Dynamics": 48.9,
+      "mode:Structures": 48.9,
+      "mode:Filament": 48.8,
+      "variant": 22.5,
+      "missClick": 13.2,
+      "selectRegion": 14.7,
+      "keyboardSelect": 6.5,
+      "hearRegion": 46.4,
+      "save": 33.8
+    },
+    "metrics": {
+      "gallery": {
+        "controls": 30,
+        "belowMinTarget": [],
+        "textBelow12px": [],
+        "scrollWidth": 1440,
+        "innerWidth": 1440
+      },
+      "pieces": {
+        "controls": 45,
+        "belowMinTarget": [],
+        "textBelow12px": [],
+        "scrollWidth": 1440,
+        "innerWidth": 1440
+      },
+      "editor": {
+        "controls": 59,
+        "belowMinTarget": [],
+        "textBelow12px": [],
+        "scrollWidth": 1440,
+        "innerWidth": 1440
+      }
+    },
+    "keyboard": {
+      "gallery": {
+        "tabbed": 44,
+        "withoutVisibleFocus": []
+      },
+      "editor": {
+        "tabbed": 70,
+        "withoutVisibleFocus": []
+      }
+    },
+    "imports": {
+      "garbage.mid": {
+        "feedbackMs": 8.3,
+        "message": "Not a Standard MIDI file.",
+        "openedEditor": false,
+        "changed": true
+      },
+      "empty.json": {
+        "feedbackMs": 4.6,
+        "message": "This file is not a Harmoglyph original (it is not valid JSON). Choose a saved original, MIDI or MusicXML file.",
+        "openedEditor": false,
+        "changed": true
+      },
+      "notes.txt": {
+        "feedbackMs": 8.5,
+        "message": "Choose a Standard MIDI (.mid/.midi) or MusicXML (.musicxml/.xml/.mxl) file.",
+        "openedEditor": false,
+        "changed": true
+      },
+      "wrong-ext.json (MIDI bytes)": {
+        "feedbackMs": 5.5,
+        "message": "",
+        "openedEditor": true,
+        "changed": true
+      },
+      "hg-long.mid": {
+        "feedbackMs": 12.1,
+        "openedEditor": true
+      }
+    },
+    "exports": {
+      "svg": {
+        "downloadMs": 49,
+        "file": "leap-dialogue-artwork.svg",
+        "firstFeedbackMs": null
+      },
+      "png": {
+        "downloadMs": 214,
+        "file": "leap-dialogue-print.png",
+        "firstFeedbackMs": 50.5
+      },
+      "glb": {
+        "downloadMs": 43,
+        "file": "leap-dialogue-sculpture.glb",
+        "firstFeedbackMs": null
+      }
+    },
+    "editorTitleVisibleOnOpen": true,
+    "missHint": "No sounded note under that point yet. Choose a brighter mark, or focus the artwork and use the arrow keys.",
+    "keyboardArt": {
+      "focusVisible": false,
+      "outline": "none",
+      "passage": "C4 + C3 · Beats 1 to 2Melody C4 · Counterline C3Pitch class "
+    },
+    "passage": "D5 + G3 · Beats 7 to 8Melody D5 · Counterline G3Pitch class sets the angle, register the radius; each note grows while it sounds. Play passage",
+    "inspectorOpenAfterArtClick": true,
+    "exportPanelInitiallyOpen": true,
+    "svgExportDisabledMidPiece": true,
+    "saveMessage": "D5 + G3 · Beats 7 to 8Melody D5 · Counterline G3Pitch class sets the angle, register the radius; each note grows while it sounds. | Saved leap-dialogue-original.json. Open it again from Pieces → Impor",
+    "reopenCandidates": [
+      "Leap DialogueContinue",
+      "hg-longOpen",
+      "songOpen",
+      "View Leap Dialogue",
+      "Make a copy of Leap Dialogue"
+    ],
+    "taskSeconds": 12.257,
+    "errors": []
+  },
+  "phone": {
+    "steps": [
+      "gallery",
+      "pieces",
+      "import-error",
+      "import-long",
+      "editor",
+      "playing",
+      "edited",
+      "mode-calculus-wheel",
+      "region-selected",
+      "saved",
+      "pieces-after-save"
+    ],
+    "feedbackMs": {
+      "openPieces": 81.3,
+      "tryPiece": 50,
+      "play": 41.9,
+      "addNote": 42.6,
+      "mode:Graphical Calculus": 48.5,
+      "mode:Curves": 47.7,
+      "mode:Dynamics": 48.8,
+      "mode:Structures": 48.7,
+      "mode:Filament": 48.8,
+      "variant": 18.4,
+      "missClick": 13.5,
+      "selectRegion": 12.2,
+      "keyboardSelect": 12.7,
+      "hearRegion": 37.1,
+      "save": 33.4
+    },
+    "metrics": {
+      "gallery": {
+        "controls": 30,
+        "belowMinTarget": [
+          "Harmoglyph 98×24"
+        ],
+        "textBelow12px": [],
+        "scrollWidth": 390,
+        "innerWidth": 390
+      },
+      "pieces": {
+        "controls": 45,
+        "belowMinTarget": [
+          "Harmoglyph 98×24"
+        ],
+        "textBelow12px": [],
+        "scrollWidth": 390,
+        "innerWidth": 390
+      },
+      "editor": {
+        "controls": 59,
+        "belowMinTarget": [
+          "Harmoglyph 98×24"
+        ],
+        "textBelow12px": [],
+        "scrollWidth": 390,
+        "innerWidth": 390
+      }
+    },
+    "keyboard": {
+      "gallery": {
+        "tabbed": 44,
+        "withoutVisibleFocus": []
+      },
+      "editor": {
+        "tabbed": 70,
+        "withoutVisibleFocus": []
+      }
+    },
+    "imports": {
+      "garbage.mid": {
+        "feedbackMs": 7,
+        "message": "Not a Standard MIDI file.",
+        "openedEditor": false,
+        "changed": true
+      },
+      "empty.json": {
+        "feedbackMs": 8.8,
+        "message": "This file is not a Harmoglyph original (it is not valid JSON). Choose a saved original, MIDI or MusicXML file.",
+        "openedEditor": false,
+        "changed": true
+      },
+      "notes.txt": {
+        "feedbackMs": 7.4,
+        "message": "Choose a Standard MIDI (.mid/.midi) or MusicXML (.musicxml/.xml/.mxl) file.",
+        "openedEditor": false,
+        "changed": true
+      },
+      "wrong-ext.json (MIDI bytes)": {
+        "feedbackMs": 8.8,
+        "message": "",
+        "openedEditor": true,
+        "changed": true
+      },
+      "hg-long.mid": {
+        "feedbackMs": 14.5,
+        "openedEditor": true
+      }
+    },
+    "exports": {
+      "svg": {
+        "downloadMs": 42,
+        "file": "leap-dialogue-artwork.svg",
+        "firstFeedbackMs": 41.4
+      },
+      "png": {
+        "downloadMs": 225,
+        "file": "leap-dialogue-print.png",
+        "firstFeedbackMs": 47.4
+      },
+      "glb": {
+        "downloadMs": 31,
+        "file": "leap-dialogue-sculpture.glb",
+        "firstFeedbackMs": null
+      }
+    },
+    "editorTitleVisibleOnOpen": false,
+    "missHint": "No sounded note under that point yet. Choose a brighter mark, or focus the artwork and use the arrow keys.",
+    "keyboardArt": {
+      "focusVisible": false,
+      "outline": "none",
+      "passage": "C4 + C3 · Beats 1 to 2Melody C4 · Counterline C3Pitch class "
+    },
+    "passage": "D5 + G3 · Beats 7 to 8Melody D5 · Counterline G3Pitch class sets the angle, register the radius; each note grows while it sounds. Play passage",
+    "inspectorOpenAfterArtClick": true,
+    "exportPanelInitiallyOpen": true,
+    "svgExportDisabledMidPiece": true,
+    "saveMessage": "D5 + G3 · Beats 7 to 8Melody D5 · Counterline G3Pitch class sets the angle, register the radius; each note grows while it sounds. | Saved leap-dialogue-original.json. Open it again from Pieces → Impor",
+    "reopenCandidates": [
+      "Leap DialogueContinue",
+      "hg-longOpen",
+      "songOpen",
+      "View Leap Dialogue",
+      "Make a copy of Leap Dialogue"
+    ],
+    "taskSeconds": 11.751,
+    "errors": []
+  },
+  "reducedMotion": {
+    "animations": []
+  }
+}

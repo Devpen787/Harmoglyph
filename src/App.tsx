@@ -4,6 +4,7 @@ import { OpeningStageView } from './components/OpeningStageView';
 import { StudioView } from './components/StudioView';
 import { VerifyView } from './components/VerifyView';
 import { KiroweenKitView } from './components/KiroweenKitView';
+import { CompositionJourneyView } from './components/CompositionJourneyView';
 import { SHEET_PRESETS } from './data/presets';
 import { chimeraAudio } from './engine/audioSynth';
 import { evaluateSheet } from './engine/spreadsheetVm';
@@ -20,7 +21,7 @@ import {
 export default function App() {
   const initialPreset = SHEET_PRESETS[0];
 
-  const [activeView, setActiveView] = useState<AppView>('stage');
+  const [activeView, setActiveView] = useState<AppView>('compose');
   const [experienceTier, setExperienceTier] = useState<ExperienceTierId>('discovery');
   const [studioDrawerOpen, setStudioDrawerOpen] = useState<boolean>(false);
   const [studioInitialSubView, setStudioInitialSubView] = useState<
@@ -141,9 +142,10 @@ export default function App() {
   }, []);
 
   const handleSelectView = useCallback((view: AppView) => {
-    if (view === 'stage') {
+    if (view === 'stage' || view === 'compose') {
       setStudioDrawerOpen(false);
     }
+    if (view !== 'stage' && view !== 'studio') setIsPlaying(false);
     setActiveView(view);
   }, []);
 
@@ -219,15 +221,15 @@ export default function App() {
 
   return (
     <div className="h-screen flex flex-col bg-[#07090E] text-[#EDF2F9] overflow-hidden">
-      <TopBar
+      {activeView !== 'compose' && <TopBar
         activeView={activeView}
-        studioDrawerOpen={studioDrawerOpen}
         onSelectView={handleSelectView}
-        onToggleStudioDrawer={() => handleToggleStudioDrawer()}
         isPlaying={isPlaying}
         bpm={bpm}
         onTogglePlay={handleTogglePlay}
-      />
+      />}
+
+      {activeView === 'compose' && <CompositionJourneyView />}
 
       {activeView === 'stage' && (
         <OpeningStageView
