@@ -57,7 +57,7 @@ function normalizeScore(value: unknown): MusicalComposition {
   if (!isRecord(value)) throw new Error('The file does not contain a score.');
   const { id, title, bpm, beatsPerBar, tuning, referenceMidi, tracks, notes, format, tempoMap, lengthBeats } = value;
   if (!text(id, 256) || !text(title, 256) || !finite(bpm) || !finite(beatsPerBar) || tuning !== '12tet' ||
-      !finite(referenceMidi) || !Number.isInteger(referenceMidi) || referenceMidi < 0 || referenceMidi > 127 ||
+      !finite(referenceMidi) || !Number.isInteger(referenceMidi) || referenceMidi < 36 || referenceMidi > 96 ||
       !Array.isArray(tracks) || tracks.length > 128 || !Array.isArray(notes) || notes.length > 50000) {
     throw new Error('Invalid score metadata, instrument list, or note count.');
   }

@@ -1,9 +1,8 @@
 import { useRef, useState } from 'react';
 import { ArrowUpRight, Download, Plus, X } from 'lucide-react';
-import { EXHIBIT_PIECES, studioState, type SavedPiece, type SavedStudio } from '../engine/pieceLibrary';
+import { EXHIBIT_PIECES, parseLibraryOriginal, studioState, type SavedPiece, type SavedStudio } from '../engine/pieceLibrary';
 import type { MusicalComposition } from '../engine/composition';
 import { importScore } from '../engine/scoreImport';
-import { parseStudioOriginal } from '../engine/studioOriginals';
 
 interface Props {
   pieces: SavedPiece[];
@@ -28,7 +27,7 @@ export function PieceLibraryDialog({ pieces, activeKey, onClose, onBrowse, onOpe
       const firstChar = new TextDecoder().decode(head).trimStart()[0];
       if (!isMidi && (firstChar === '{' || /\.json$/i.test(file.name) || file.type === 'application/json')) {
         if (file.size > 2_000_000) throw new Error('Choose a Harmoglyph original under 2 MB.');
-        const original = parseStudioOriginal(await file.text());
+        const original = parseLibraryOriginal(await file.text());
         onCreate(original.score, studioState(original));
       } else {
         const imported = await importScore(file);

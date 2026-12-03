@@ -44,6 +44,16 @@ export function parseScore(value: unknown): MusicalComposition | null {
   return validateComposition(score).length ? null : score;
 }
 
+/**
+ * Import gate for saved originals and plain score JSON: the same `parseScore` check that reload applies, so a
+ * piece that imports is never silently dropped by `recoverPieceLibrary` later.
+ */
+export function parseLibraryOriginal(input: string): StudioOriginal {
+  const original = parseStudioOriginal(input);
+  if (!parseScore(original.score)) throw new Error('This score cannot be kept in your pieces: its notes, voices or root pitch are outside what Harmoglyph can store.');
+  return original;
+}
+
 export function recoverPieceLibrary(): PieceLibrary {
   try {
     const raw = localStorage.getItem(PIECE_LIBRARY_KEY);
