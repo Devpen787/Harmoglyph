@@ -102,7 +102,7 @@ was brought in as a patch from a parallel work session. Commit history shows whi
   License). Without a network connection the browser's fallback fonts are used.
 - Built-in pieces (Leap Dialogue, Tidal Study, Aureole, Glass Garden, Ascending Light, Pulse Study, First Mark)
   are short melodies defined in `src/engine/composition.ts` and `src/engine/pieceLibrary.ts` for this project.
-- Images in `src/assets/images/` came with the scaffold; their origin is not recorded (see limitations).
+- Legacy preset artwork is generated from original inline SVG geometry. Unverified scaffold images are not included in the current source or build. Earlier public Git revisions still exist; they are not release assets.
 
 ## Limitations
 
@@ -118,7 +118,6 @@ was brought in as a patch from a parallel work session. Commit history shows whi
 - Browser checks were run in Chrome and in Playwright's WebKit and Firefox builds, not in Safari or Firefox
   releases. Audio has not been checked by ear in this repository's evidence. Frame-time measurements show
   smoothness, not visual quality.
-- The provenance and licence of the four scaffold images in `src/assets/images/` are unknown.
 
 ## Tests and evidence
 
